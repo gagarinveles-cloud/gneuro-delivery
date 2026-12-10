@@ -25,11 +25,11 @@ Static browser panel for the GP-neuro Android/Termux node administration MVP.
 ## Database prerequisites
 
 Production currently has migrations 000–022. Candidate migrations are in ../database-review and have NOT been applied to Production:
-1. 20261210010000_password_only_auth.sql — removes AAL2/recent-MFA gates while retaining authentication, role checks, RLS, command fingerprints/expiry, and audit.
-2. 20261210003000_add_get_nodes_rpc.sql — required because authenticated has no direct SELECT privilege on public.nodes.
-3. 20261210003100_sample_node_metrics_for_7d.sql — required for a real seven-day chart rather than the previous 1,440-row/24-hour truncation.
+1. 20261210003000_add_get_nodes_rpc.sql — required because authenticated has no direct SELECT privilege on public.nodes.
+2. 20261210003100_sample_node_metrics_for_7d.sql — required for a real seven-day chart rather than the previous 1,440-row/24-hour truncation.
+3. 20261210010000_password_only_auth.sql — removes AAL2/recent-MFA gates while retaining authentication, role checks, RLS, command fingerprints/expiry, and audit.
 
-Apply the password-only migration only after test acceptance. Apply feature migrations in their dependency-safe order after reviewing the live schema. The UI will not fully work against the current Production schema until get_nodes() is installed.
+The numeric migration versions require applying feature migrations 030/031 before password-only migration 10000. Test all three against the exact target schema before Production. The UI will not fully work against the current Production schema until get_nodes() is installed.
 
 ## First Owner bootstrap
 
