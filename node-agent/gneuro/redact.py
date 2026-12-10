@@ -4,6 +4,7 @@ MAX_SCAN = 200000
 
 _JWT = re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")
 _SBP = re.compile(r"\bsbp_[A-Za-z0-9]{16,}\b")
+_SB_SECRET = re.compile(r"\\bsb_secret_[A-Za-z0-9_-]{16,}\\b")
 _SK = re.compile(r"\b(?:sk|pk)_(?:live|test)_[A-Za-z0-9]{8,}\b")
 _BEARER = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._\-]{8,}")
 _ASSIGN = re.compile(
