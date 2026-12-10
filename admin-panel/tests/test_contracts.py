@@ -1,6 +1,5 @@
 """Static contract tests for the Admin Panel database access boundaries."""
 from pathlib import Path
-import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,10 +13,8 @@ class AdminPanelContractTests(unittest.TestCase):
     def test_restricted_tables_are_not_read_directly(self):
         for table in ("nodes", "commands", "agent_messages", "access_agents"):
             with self.subTest(table=table):
-                self.assertIsNone(
-                    re.search(r"\\bq\\(\\s*['\\\"]" + table + r"['\\\"]", APP),
-                    msg=f"{table} must be read through an authorized RPC",
-                )
+                self.assertNotIn("q('" + table + "'", APP)
+                self.assertNotIn('q("' + table + '"', APP)
 
     def test_node_inventory_uses_role_checked_rpc(self):
         self.assertIn("rpc('get_nodes', {})", APP)
