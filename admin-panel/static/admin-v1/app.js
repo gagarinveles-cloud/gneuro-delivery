@@ -1,7 +1,7 @@
 /* G-NEURO Server Admin v1 — frontend
  * Работает только через публичный anon-ключ + Supabase Auth (RLS + SECURITY DEFINER RPC).
  * Никаких service_role ключей. Все привилегированные действия — через RPC,
- * которые сами проверяют роль и свежесть MFA на стороне БД.
+ * которые сами проверяют аутентификацию и роль на стороне БД.
  */
 (function () {
   'use strict';
@@ -12,7 +12,6 @@
     cfg: null,
     session: null,
     role: null,
-    aal: null,
     view: 'overview',
     nodes: [],
     catalog: [],
@@ -393,7 +392,7 @@
       btn.style.width = 'auto'; btn.style.marginTop = '0';
       row.appendChild(f1); row.appendChild(f2); row.appendChild(btn);
       reg.appendChild(row);
-      reg.appendChild(el('p', 'hint', 'Требуется свежая MFA (aal2, подтверждение < 5 мин). Идентичность агента узла должна быть отдельной — не совпадать с ролью или access agent.'));
+      reg.appendChild(el('p', 'hint', 'Требуется активная сессия владельца. Идентичность агента узла должна быть отдельной — не совпадать с ролью или access agent.'));
       c.appendChild(reg);
 
       btn.onclick = function () {
@@ -468,7 +467,7 @@
     var send = el('button', 'btn primary', 'Отправить');
     send.style.width = 'auto';
     form.appendChild(send);
-    form.appendChild(el('p', 'hint', 'Команды с политикой admin_mfa / owner_mfa требуют подтверждения с свежей MFA. Отправка создаёт запись в очереди узла.'));
+    form.appendChild(el('p', 'hint', 'Команды повышенного риска требуют соответствующую роль и отдельное подтверждение. Отправка создаёт запись в очереди узла.'));
     c.appendChild(form);
 
     var recent = el('div', 'card');
