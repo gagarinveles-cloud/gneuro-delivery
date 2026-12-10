@@ -462,6 +462,7 @@
   };
 
   VIEWS.commands = function (c) {
+    if (!needRole('admin', c)) return;
     var cat = el('div', 'card');
     cat.appendChild(el('h3', null, 'Каталог команд'));
     var catBox = el('div');
@@ -524,7 +525,7 @@
       }
       r[0].forEach(function (x) {
         var o = el('option', null, x.command + (x.enabled ? '' : ' (выкл)'));
-        o.value = x.command; selCmd.appendChild(o);
+        o.value = x.command; o.disabled = !x.enabled; selCmd.appendChild(o);
       });
       if (!r[1].length) {
         var o = el('option', null, '— нет узлов —'); o.value = ''; selNode.appendChild(o);
@@ -621,6 +622,7 @@
   }
 
   VIEWS.logs = function (c) {
+    if (!needRole('admin', c)) return;
     var card = el('div', 'card');
     card.appendChild(el('h3', null, 'Логи сервиса'));
     var row = el('div', 'row');
