@@ -282,9 +282,9 @@
         if (typeof qr === 'string' && qr.trim()) {
           var rawQr = qr.trim();
           var qrSrc = null;
-          if (/^(?:<\\?xml[\\s\\S]*?\\s*)?<svg[\\s>]/i.test(rawQr)) {
+          if (/^(?:<\?xml[\s\S]*?\s*)?<svg[\s>]/i.test(rawQr)) {
             qrSrc = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(rawQr);
-          } else if (/^data:image\\/(?:svg\\+xml|png)(?:;[^,]*)?,/i.test(rawQr)) {
+          } else if (/^data:image\/(?:svg\+xml|png)(?:;[^,]*)?,/i.test(rawQr)) {
             qrSrc = rawQr;
           }
           if (qrSrc) {
