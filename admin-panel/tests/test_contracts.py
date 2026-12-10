@@ -7,6 +7,9 @@ APP = (ROOT / "static" / "admin-v1" / "app.js").read_text(encoding="utf-8")
 NODES_MIGRATION = (
     ROOT.parent / "database-review" / "20261210003000_add_get_nodes_rpc.sql"
 ).read_text(encoding="utf-8")
+METRICS_MIGRATION = (
+    ROOT.parent / "database-review" / "20261210003100_sample_node_metrics_for_7d.sql"
+).read_text(encoding="utf-8")
 
 
 class AdminPanelContractTests(unittest.TestCase):
@@ -29,6 +32,21 @@ class AdminPanelContractTests(unittest.TestCase):
     def test_command_and_agent_message_reads_use_rpc(self):
         self.assertIn("rpc('get_recent_commands'", APP)
         self.assertIn("rpc('get_agent_messages'", APP)
+
+
+    def test_realtime_and_historical_metrics_are_wired(self):
+        for table in ("node_live", "services", "command_events"):
+            self.assertIn("table: '" + table + "'", APP)
+        self.assertIn("rpc('get_node_metrics'", APP)
+        for period in ("1h", "24h", "7d"):
+            self.assertIn("'" + period + "'", APP)
+        self.assertIn("row_number()", METRICS_MIGRATION)
+        self.assertIn("1440", METRICS_MIGRATION)
+        self.assertIn("gneuro_private.has_role('viewer')", METRICS_MIGRATION)
+
+    def test_setup_defaults_to_production_project(self):
+        self.assertIn("ngqrbtmlqjoffnvgstcq", APP)
+        self.assertNotIn("qwommrrrgtxfkduzhwde", APP)
 
     def test_public_key_validation_rejects_secret_keys(self):
         self.assertIn("function isPublicAnonKey(key)", APP)
