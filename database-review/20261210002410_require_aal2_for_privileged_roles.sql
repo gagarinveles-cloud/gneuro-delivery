@@ -10,7 +10,7 @@
 -- sensitive mutations and command confirmation.
 
 CREATE OR REPLACE FUNCTION gneuro_private.current_role()
-RETURNS app_role
+RETURNS public.app_role
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
