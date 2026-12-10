@@ -21,6 +21,8 @@ jobs:
       - name: Unit tests
         working-directory: node-agent
         run: python -m unittest discover -s tests -v
+      - name: Check installer shell syntax
+        run: bash -n node-agent/install.sh node-agent/uninstall.sh
       - name: Build deployment archive
         run: zip -qr gneuro-node-agent-v1.1.zip node-agent -x "*/__pycache__/*" "*/.DS_Store"
       - name: Upload deployment archive
@@ -41,3 +43,5 @@ jobs:
         run: node --check admin-panel/static/admin-v1/app.js
       - name: Check probe script syntax
         run: python -m py_compile admin-panel/probe_server.py admin-panel/static_handler_patch.py
+      - name: Check Admin Panel installer shell syntax
+        run: bash -n admin-panel/install.sh
