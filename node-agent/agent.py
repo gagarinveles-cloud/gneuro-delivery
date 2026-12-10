@@ -58,9 +58,14 @@ class Agent(object):
             self.api.report_node_telemetry(payload)
             now = time.monotonic()
             if now - self.last_metrics_at >= 60:
-                self.api.report_metrics(payload)
+                try:
+                    self.api.report_metrics(payload)
+                    LOG.debug("metrics snapshot reported")
+                except api_mod.ApiError as metrics_exc:
+                    if metrics_exc.message != "metrics_rate_limited":
+                        raise
+                    LOG.debug("metrics snapshot deferred by database rate limit")
                 self.last_metrics_at = now
-                LOG.debug("metrics snapshot reported")
             LOG.debug("telemetry ok: %s", sorted(payload.keys()))
             return True
         except api_mod.ApiError as exc:
