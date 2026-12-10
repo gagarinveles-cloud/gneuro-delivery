@@ -41,6 +41,8 @@ jobs:
           node-version: "22"
       - name: Check Admin Panel JavaScript syntax
         run: node --check admin-panel/static/admin-v1/app.js
+      - name: Admin Panel contract tests
+        run: python -m unittest discover -s admin-panel/tests -v
       - name: Check probe script syntax
         run: python -m py_compile admin-panel/probe_server.py admin-panel/static_handler_patch.py
       - name: Check Admin Panel installer shell syntax
