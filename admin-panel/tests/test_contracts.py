@@ -19,6 +19,7 @@ class AdminPanelContractTests(unittest.TestCase):
     def test_node_inventory_uses_role_checked_rpc(self):
         self.assertIn("rpc('get_nodes', {})", APP)
         self.assertIn("gneuro_private.has_role('viewer')", NODES_MIGRATION)
+        self.assertIn("CASE WHEN gneuro_private.has_role('owner')", NODES_MIGRATION)
         self.assertIn("auth.uid() IS NULL", NODES_MIGRATION)
         self.assertIn("SECURITY DEFINER", NODES_MIGRATION)
         self.assertIn("SET search_path TO ''", NODES_MIGRATION)
