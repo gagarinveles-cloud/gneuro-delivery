@@ -1,0 +1,36 @@
+name: GP-neuro hardening checks
+
+on:
+  push:
+    branches:
+      - hardening/node-agent-v1.1-2026-12-10
+  pull_request:
+    branches:
+      - hardening/node-agent-v1.1-2026-12-10
+
+jobs:
+  node-agent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Compile Node Agent
+        run: python -m compileall -q node-agent
+      - name: Unit tests
+        working-directory: node-agent
+        run: python -m unittest discover -s tests -v
+      - name: Verify source archive CRC
+        run: python -c "import zipfile; z=zipfile.ZipFile('gneuro-node-agent-v1.zip'); bad=z.testzip(); print('first bad member:', bad); raise SystemExit(1 if bad else 0)"
+  admin-panel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check Admin Panel JavaScript syntax
+        run: node --check admin-panel/static/admin-v1/app.js
+      - name: Check probe script syntax
+        run: python -m py_compile admin-panel/probe_server.py admin-panel/static_handler_patch.py
