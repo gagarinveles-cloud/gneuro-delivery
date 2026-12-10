@@ -48,6 +48,7 @@ class Agent(object):
         self.auth = auth_mod.Auth(cfg)
         self.api = api_mod.Api(cfg, self.auth)
         self.failures = 0
+        self.last_metrics_at = 0.0
 
     # --- один цикл ---
 
@@ -55,6 +56,11 @@ class Agent(object):
         payload = sanitize(telemetry.collect(os.path.expanduser("~/gneuro")))
         try:
             self.api.report_node_telemetry(payload)
+            now = time.monotonic()
+            if now - self.last_metrics_at >= 60:
+                self.api.report_metrics(payload)
+                self.last_metrics_at = now
+                LOG.debug("metrics snapshot reported")
             LOG.debug("telemetry ok: %s", sorted(payload.keys()))
             return True
         except api_mod.ApiError as exc:
