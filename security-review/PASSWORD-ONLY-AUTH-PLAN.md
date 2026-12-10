@@ -1,51 +1,53 @@
-# Password-only authentication change — review plan
+# Password-only authentication — implementation and rollout
 
-Status: design/review only. No Production SQL, Auth settings, user factors, roles, or sessions have been changed.
+Status: implementation in dedicated review branch; test migration applied to the separate TEST Supabase project only. Production is unchanged.
 
-Target behavior:
-- Email + password is the only interactive login factor.
-- Existing TOTP factors are not automatically deleted. They become unused by this application; removal is a separate account-maintenance decision.
-- Authorization remains server-side: authenticated user identity, active role, RLS, node-agent identity checks, command allowlists, command fingerprints, confirmation workflow, expiry/leases, and append-only audit log remain enforced.
-- No UI-only bypass is acceptable.
+## Implemented in branch security/password-only-auth-review-2026-12-10
 
-## Required coordinated changes
+- Admin Panel now signs in with Supabase email + password and enters the app after validating the user session.
+- Removed the TOTP enrollment/challenge screen, MFA event handlers, AAL checks, MFA badge, and misleading MFA copy.
+- Retained publishable/anon-key-only client setup; no service_role or secret key was introduced.
+- Added migration 20261210010000_password_only_auth.sql:
+  - owner/admin role resolution works for authenticated AAL1 sessions;
+  - legacy require_recent_mfa() helper now checks authenticated identity only;
+  - reviewed RPC call sites retain their own role checks;
+  - confirm_command retains identity, row lock, command state/expiry, fingerprint, enabled catalog entry, minimum role, owner/admin confirmation policy, short execution lease, event and audit records;
+  - confirmation records store the actual JWT assurance level and auth_time, not fabricated MFA metadata;
+  - get_command_confirmation retains authentication, state/expiry and role checks.
+- Added BOOTSTRAP-FIRST-OWNER-PASSWORD-ONLY.sql: still manual and guarded by exactly-one-active-user, confirmed email, no existing Owner and no existing role; no TOTP precondition.
+- Updated Admin Panel and bootstrap documentation.
+- Updated static contract tests to assert the password-only behavior.
 
-### Browser panel
-- Remove the MFA screen and all calls to `auth.mfa.*` / assurance-level gating.
-- On successful password sign-in or restored session, load the authenticated user and role.
-- Remove AAL/MFA status badges and copy that promises MFA.
-- Preserve the existing public-key-only client configuration; never add service_role/secret keys.
-- Handle session refresh and logout as before.
+## Test project validation
 
-### Database
-- Remove AAL2 gating from privileged-role resolution so owner/admin sessions authenticated by password (AAL1) can resolve their assigned role.
-- Replace `gneuro_private.require_recent_mfa()` semantics with an authenticated-session requirement only, or remove each call after auditing every caller. Never make this helper a general authorization bypass.
-- Rewrite `public.confirm_command`: retain auth.uid(), command state/expiry, fingerprint equality, catalog lookup, minimum-role check, owner/admin policy check, transaction locking, confirmation record, event and audit write. Record AAL1/current auth timestamp truthfully; do not write fake MFA metadata.
-- Rewrite `public.get_command_confirmation` to retain identity, status, expiry, role and policy checks without recent-MFA requirement.
-- Review every function that calls `require_recent_mfa()`, every direct AAL check, RLS predicate, and role helper. Classify each gate as authentication, role authorization, or MFA-only before changing it.
-- Keep SECURITY DEFINER functions pinned to an empty search_path, preserve EXECUTE grants, and do not widen anon access.
+Applied migration 20261210010000_password_only_auth to TEST project qwommrrrgtxfkduzhwde only.
 
-### First Owner bootstrap
-- Replace the one-time bootstrap precondition requiring a verified TOTP factor with confirmed email + exactly-one-active-user + no existing Owner + no existing role.
-- Keep the bootstrap manual and one-time. Do not create a self-service Owner escalation path.
+Observed:
+- Test schema contains the expected function signatures and confirmation columns.
+- With a simulated authenticated JWT for the existing TEST Owner and aal='aal1', auth.uid() resolved and gneuro_private.current_role() returned owner.
+- A password-only AAL1 call to owner_set_role passed the role and authentication gates and reached the function's expected input validation error (invalid_role_assignment). No data was changed by this test.
+- No RLS policy expression in public referenced AAL.
+- Post-migration scan found no AAL2 check in the reviewed functions; remaining references to require_recent_mfa() call the helper whose new body only verifies auth.uid().
+- Supabase Security Advisor reports the existing four default-deny RLS tables and 29 authenticated SECURITY DEFINER RPC warnings; these are pre-existing categories and require their own review. The advisor does not constitute a penetration test.
 
-## Mandatory pre-production tests
-1. Password-only AAL1 owner: role resolves; allowed reads work.
-2. Password-only AAL1 admin: admin reads/operations work; owner-only operations fail.
-3. Viewer: viewer reads work; admin/owner operations fail.
-4. Unauthenticated/anon: no app RPC or protected data access.
-5. Wrong user, expired role, disabled node, invalid agent identity: still denied.
-6. Command confirmation: correct fingerprint + required role succeeds; wrong fingerprint, wrong role, expired command, replay, and unauthorized command fail.
-7. Audit rows are written for successful and failed sensitive actions as designed; audit log remains append-only.
-8. No service_role/secret key in static bundle or browser storage.
-9. Existing TOTP factors are neither silently deleted nor required for login.
-10. Run Supabase security advisors and inspect grants/policies after migration.
+Not yet verified:
+- Full authenticated browser E2E with an actual password-only login.
+- All admin/viewer negative permission tests using separate real sessions.
+- Full command round-trip through a live node agent.
+- SQL rollback on TEST.
+- CI workflow for this branch.
 
-## Rollout
-- Implement in a dedicated branch and review SQL definitions against the live Production schema.
-- Validate on the separate test Supabase project first, including owner/admin/viewer sessions.
-- Only after test acceptance, take a Production backup/export and obtain explicit confirmation for the Production migration and Auth configuration change.
-- Deploy the matching static panel only after the database migration is ready. Do not deploy a password-only frontend against an MFA-enforcing database.
+## Required before Production
 
-## Known risk
-Removing TOTP materially increases account-takeover risk. A compromised password can grant the account's assigned privileges. Keep strong unique passwords, disable public signups, protect password-reset email, and retain least-privilege roles and full audit trails.
+1. Run GitHub Actions and fix all test failures.
+2. Run the full role matrix on TEST with separate owner/admin/viewer accounts and AAL1 sessions.
+3. Exercise command confirmation against controlled TEST command fixtures; verify wrong fingerprint, wrong role, expiry, replay and disabled catalog entry are denied.
+4. Verify unauthenticated/anon access remains denied and agent identity paths remain separate.
+5. Apply feature migrations 030/031 and password-only migration 10000 in correct order on a clean test schema, if those features are required.
+6. Review Supabase Auth project-level MFA enforcement settings. This branch removes application-level TOTP requirements; do not assume project-level settings changed.
+7. Only after tests pass, export/backup Production schema and data and prepare a reviewed rollback plan.
+8. Apply the Production migration and deploy the matching static panel as a coordinated rollout. Do not deploy the password-only frontend against the old MFA-enforcing Production schema.
+
+## Security consequence
+
+This intentionally removes TOTP as an authentication requirement. A compromised password can grant the account's assigned privileges. Retain strong unique passwords, disable public signups, protect email/password-reset access, keep role separation and audit logs, and avoid exposing the panel directly to the public Internet.
