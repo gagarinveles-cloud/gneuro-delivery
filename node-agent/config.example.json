@@ -3,10 +3,9 @@
   "anon_key": "<PASTE_ANON_PUBLIC_KEY_HERE>",
   "email": "<tablet-node-user@example.com>",
   "password": "<PASSWORD_FOR_THAT_AUTH_USER>",
-  "totp_secret": "",
   "node_id": "<NODE_UUID_FROM_owner_register_node>",
 
-  "poll_interval_seconds": 10,
+  "poll_interval_seconds": 3,
   "max_backoff_seconds": 120,
   "command_timeout_seconds": 60,
   "max_output_bytes": 16384,
