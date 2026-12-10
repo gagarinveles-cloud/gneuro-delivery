@@ -140,3 +140,15 @@ Supabase MFA documentation confirms that `aal2` represents an additional verifie
 Production remained read-only during this review. No Auth users, roles, nodes, agents, migrations, policies or device settings were changed.
 
 **Verification still pending:** run the branch CI after these new commits, then review the resulting UI build and the candidate SQL separately. Static inspection is not a substitute for authenticated integration tests.
+
+
+## Verification after MFA hardening
+
+- Branch commit tested: `c0a9f5eb6c190e9c16539cac1c0098f2b3fa7d8a`.
+- GitHub Actions run **48531511431**: both `node-agent` and `admin-panel` jobs completed successfully.
+- Node Agent: compile, **40 unit tests**, installer syntax checks and deployment archive build passed.
+- Admin Panel: JavaScript syntax, probe Python syntax and installer syntax checks passed.
+- Artifact wrapper ID: `16398054626`; wrapper SHA-256: `238c0d4efb963cb5d79c57202abafbbc230eb9ee6024bb7e784c0d08f0f574f7`.
+- Extracted deployment ZIP: 27,229 bytes, 22 entries / 19 files, CRC-32 PASS; SHA-256: `30936c8e03d4fec6e800c61662f28a41342604c1ec00250326f2fc63f3a4440d`.
+- The archive contains Node Agent sources only. No tablet installation was performed.
+- The candidate database migration remains unapplied and has not been integration-tested against a live authenticated session. Production and Test databases remain unchanged.
