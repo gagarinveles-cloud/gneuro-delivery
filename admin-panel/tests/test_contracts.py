@@ -10,6 +10,9 @@ NODES_MIGRATION = (
 METRICS_MIGRATION = (
     ROOT.parent / "database-review" / "20261210003100_sample_node_metrics_for_7d.sql"
 ).read_text(encoding="utf-8")
+ACCESS_FIX_MIGRATION = (
+    ROOT.parent / "database-review" / "20261211000100_fix_access_agents_and_aal1_confirmations.sql"
+).read_text(encoding="utf-8")
 OWNER_BOOTSTRAP = (
     ROOT.parent / "database-review" / "BOOTSTRAP-FIRST-OWNER-PASSWORD-ONLY.sql"
 ).read_text(encoding="utf-8")
@@ -35,10 +38,21 @@ class AdminPanelContractTests(unittest.TestCase):
         self.assertIn("REVOKE ALL ON FUNCTION public.get_nodes() FROM PUBLIC, anon", NODES_MIGRATION)
         self.assertIn("GRANT EXECUTE ON FUNCTION public.get_nodes() TO authenticated", NODES_MIGRATION)
 
+    def test_metrics_sampling_preserves_rpc_defaults(self):
+        self.assertIn("row_number()", METRICS_MIGRATION)
+        self.assertIn("1440", METRICS_MIGRATION)
+        self.assertIn("DEFAULT (pg_catalog.now() - interval '24 hours')", METRICS_MIGRATION)
+        self.assertIn("DEFAULT 1440", METRICS_MIGRATION)
+        self.assertIn("gneuro_private.has_role('viewer')", METRICS_MIGRATION)
+
+    def test_access_agents_cast_and_aal1_confirmation_constraint(self):
+        self.assertIn("u.email::text", ACCESS_FIX_MIGRATION)
+        self.assertIn("auth.uid() IS NULL", ACCESS_FIX_MIGRATION)
+        self.assertIn("CHECK (aal IN ('aal1','aal2'))", ACCESS_FIX_MIGRATION)
+
     def test_command_and_agent_message_reads_use_rpc(self):
         self.assertIn("rpc('get_recent_commands'", APP)
         self.assertIn("rpc('get_agent_messages'", APP)
-
 
     def test_realtime_and_historical_metrics_are_wired(self):
         for table in ("node_live", "services", "command_events"):
@@ -46,9 +60,6 @@ class AdminPanelContractTests(unittest.TestCase):
         self.assertIn("rpc('get_node_metrics'", APP)
         for period in ("1h", "24h", "7d"):
             self.assertIn("'" + period + "'", APP)
-        self.assertIn("row_number()", METRICS_MIGRATION)
-        self.assertIn("1440", METRICS_MIGRATION)
-        self.assertIn("gneuro_private.has_role('viewer')", METRICS_MIGRATION)
 
     def test_first_owner_bootstrap_is_guarded(self):
         self.assertIn("v_user_count <> 1", OWNER_BOOTSTRAP)
