@@ -80,3 +80,41 @@ The current command allowlist is read-only `logs_tail`; lifecycle/deployment com
 ## Safety boundary
 
 No changes were made to `main`, production Supabase schema/RLS, tablet Termux files, the running API, its tmux session, existing boot launcher, or device configuration. No secrets were added to the repository.
+
+
+## Supabase and Admin Panel contract review (2026-12-10)
+
+Read-only inspection of the live Production project `ngqrbtmlqjoffnvgstcq` confirmed migrations `000–022` are applied. The Test project `qwommrrrgtxfkduzhwde` is behind at migrations `001–020`; it must not be treated as schema-equivalent to Production. No SQL, migration, Auth, role, or node changes were made.
+
+Verified function signatures and implementation contracts against PostgreSQL catalog definitions:
+- Agent: `claim_next_command(p_node uuid)`, `finish_command(p_command_id uuid, p_claim_token uuid, p_status text, p_result jsonb, p_error_code text)`, `report_node_telemetry(p_payload jsonb)`, `report_metrics(p_payload jsonb)`, `report_service_status(p_services jsonb)`.
+- Panel: `get_my_role()`, `owner_register_node(p_agent_user_id uuid,p_name text)`, `owner_set_node_enabled(p_node uuid,p_enabled boolean)`, `submit_command(p_node uuid,p_command text,p_args jsonb,p_idempotency_key uuid DEFAULT NULL)`, `cancel_command(p_command_id uuid)`, `get_command_confirmation(p_command_id uuid)`, `confirm_command(p_command_id uuid,p_expected_fingerprint text)`, `get_command_status(p_command_id uuid)`, `get_command_output(p_command_id uuid)`, `get_node_status(p_node uuid)`, `revoke_role(p_user uuid)`, `get_access_agents()`, `decide_role_request(p_id uuid,p_approve boolean)`, `get_audit_events(p_since timestamptz DEFAULT ...,p_limit integer DEFAULT 200)`, `get_agent_messages(p_thread_key text,p_after timestamptz DEFAULT NULL,p_limit integer DEFAULT 100)`, and `post_agent_message(...,p_reply_to DEFAULT NULL,p_metadata DEFAULT '{}')`.
+- All listed application RPCs have execute revoked from `anon`; authenticated execution is granted. The private maintenance RPC `purge_old_metrics` is not executable by authenticated.
+- `get_command_confirmation` returns the `args`, `node_id`, `fingerprint` and `confirmation_policy` fields consumed by the UI.
+- `get_command_output` is intentionally admin-only; command and log views now enforce admin role client-side as well as relying on DB authorization.
+- Production `command_catalog` has only `logs_tail` enabled. All service lifecycle and deployment commands are disabled.
+- `services(node_id,name)` has the unique constraint required by `report_service_status` upsert.
+
+## Admin Panel fixes after contract review
+
+- Command and log pages now call `needRole('admin')` before rendering privileged controls.
+- Disabled catalog commands remain visible for transparency but are disabled in the selector, preventing a misleading submit attempt.
+- Log polling window increased from 50 seconds to 70 seconds, exceeding the current 60-second `logs_tail` maximum runtime.
+
+GitHub Actions run **48530198936** passed on commit `e273cbbc0f9539ecba78c57a5c37668276add5a0`, including Node Agent compile/unit tests, Bash syntax checks, Admin Panel JS syntax, Python probe syntax, and artifact creation.
+
+## Latest deployment artifact
+
+- Workflow run: https://github.com/gagarinveles-cloud/gneuro-delivery/actions/runs/48530198936
+- Downloaded inner deployment archive: `gneuro-node-agent-v1.1.zip`
+- Size: 27,229 bytes; 22 entries; 19 files; CRC-32: PASS.
+- SHA-256 of the actual inner ZIP: `55ddd631bd0b307fccc6ef194a2573739be814a23a11c1d8ec058588e84506bd`.
+- GitHub Actions artifact wrapper digest: `sha256:51148429025194ad65a9ba7aa3a7bdf349914c092c3309190f8a0cb76a99355c`. The downloaded artifact wrapper contains the inner deployment ZIP; distribute the inner ZIP, not the wrapper.
+
+## Remaining integration/deployment blockers
+
+Production currently has **0 Auth users, 0 user_roles, 0 nodes, and 0 access_agents**. Therefore authenticated end-to-end RPC testing and agent-to-node telemetry/command round-trip cannot be performed without the Owner MFA bootstrap and a separately created confirmed agent identity. Do not create these identities automatically.
+
+The Test project is not current with Production (missing migrations 021 and 022) and already contains one user role; do not use it as a drop-in integration target without a deliberate, separately reviewed synchronization plan.
+
+No deployment has been performed. Tablet and production remain unchanged.
