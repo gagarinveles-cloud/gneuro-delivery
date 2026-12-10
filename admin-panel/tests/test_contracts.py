@@ -1,9 +1,4 @@
-"""Static contract tests for the Admin Panel's database access boundaries.
-
-These tests do not replace browser/authenticated integration tests. They guard
-against reintroducing direct reads on tables that intentionally expose data
-only through narrowly scoped SECURITY DEFINER RPCs.
-"""
+"""Static contract tests for the Admin Panel database access boundaries."""
 from pathlib import Path
 import re
 import unittest
@@ -11,9 +6,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "static" / "admin-v1" / "app.js").read_text(encoding="utf-8")
 NODES_MIGRATION = (
-    ROOT.parent
-    / "database-review"
-    / "20261210003000_add_get_nodes_rpc.sql"
+    ROOT.parent / "database-review" / "20261210003000_add_get_nodes_rpc.sql"
 ).read_text(encoding="utf-8")
 
 
