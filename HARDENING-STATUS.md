@@ -152,3 +152,24 @@ Production remained read-only during this review. No Auth users, roles, nodes, a
 - Extracted deployment ZIP: 27,229 bytes, 22 entries / 19 files, CRC-32 PASS; SHA-256: `30936c8e03d4fec6e800c61662f28a41342604c1ec00250326f2fc63f3a4440d`.
 - The archive contains Node Agent sources only. No tablet installation was performed.
 - The candidate database migration remains unapplied and has not been integration-tested against a live authenticated session. Production and Test databases remain unchanged.
+
+
+## Follow-up RPC/RLS review (2026-12-10)
+
+Additional read-only review of Production SECURITY DEFINER RPCs, private helper functions, table grants and RLS policies:
+
+- All reviewed public SECURITY DEFINER RPCs have `search_path = ''`, except the DDL event-trigger function, which is pinned to `pg_catalog`.
+- `anon` has no EXECUTE on reviewed application RPCs. The RLS event-trigger function and private helpers are not executable by anon/authenticated directly, except the narrowly granted role/agent predicates used by policies and RPCs.
+- Sensitive table reads (audit log, metrics, live node data, service data, command events, roles, releases) are gated by RLS role predicates or node-agent identity checks. No anon SELECT grants were found on public tables.
+- Command lifecycle RPCs `claim_next_command`, `heartbeat_command` and `finish_command` validate the registered node identity; heartbeat/finish also require the active command claim token and lease.
+- Telemetry RPCs resolve the node from `auth.uid()`, enforce payload allowlists/size/rate limits, and do not accept a client-supplied node ID.
+- Owner role changes, node registration/enablement, access-agent management, release approval and service allowlist changes require the existing recent-MFA guard.
+- `cancel_command` allows a user to cancel only their own not-yet-started command; an owner can also cancel others. This is a bounded cancellation path, not an execution path.
+- `get_agent_messages` allows owner or separately registered access-agent identities. The access-agent path is intentionally distinct from owner/admin roles and was not changed in this review.
+
+The main confirmed authorization gap remains the central role helper allowing owner/admin role predicates at AAL1. The candidate migration now explicitly schema-qualifies the enum type and has not been applied. This is a static review; live authenticated role/RLS tests are still required before production rollout. No additional high-confidence bypass was established in the paths listed above, but this is not a full penetration test or exhaustive formal audit.
+
+Latest static CI after the candidate SQL qualification:
+- GitHub Actions run **48534762095** completed successfully.
+- Both `admin-panel` and `node-agent` jobs passed.
+- No production database or tablet changes were made.
