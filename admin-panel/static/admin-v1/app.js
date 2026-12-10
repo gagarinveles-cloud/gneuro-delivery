@@ -74,6 +74,7 @@
   }
   function metricChart(rows, key, label) {
     var values = (rows || []).slice().reverse().map(function (r) {
+      if (r[key] === null || r[key] === undefined || r[key] === '') return null;
       var v = Number(r[key]);
       return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : null;
     }).filter(function (v) { return v !== null; });
