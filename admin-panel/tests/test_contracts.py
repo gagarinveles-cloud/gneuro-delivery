@@ -79,7 +79,7 @@ class AdminPanelContractTests(unittest.TestCase):
         self.assertIn("command_not_confirmable", PASSWORD_ONLY_MIGRATION)
         self.assertIn("write_audit", PASSWORD_ONLY_MIGRATION)
         self.assertIn("SET search_path TO ''", PASSWORD_ONLY_MIGRATION)
-        self.assertNotIn("aal2", PASSWORD_ONLY_MIGRATION.lower())
+        self.assertNotIn("mfa_required", PASSWORD_ONLY_MIGRATION)
 
 
 if __name__ == "__main__":
