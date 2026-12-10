@@ -4,7 +4,7 @@ Static browser panel for the GP-neuro Android/Termux node administration MVP.
 
 ## Included functionality
 
-- Supabase Auth password sign-in and TOTP MFA enrollment/challenge.
+- Supabase Auth email + password sign-in only (no TOTP challenge or enrollment in this panel).
 - Roles: owner, admin, viewer; UI gating is secondary to database authorization.
 - Node inventory through the role-checked get_nodes() RPC.
 - Command catalog, queue and history through database RPCs.
@@ -24,23 +24,23 @@ Static browser panel for the GP-neuro Android/Termux node administration MVP.
 
 ## Database prerequisites
 
-Production currently has migrations 000–022. The following candidate migrations are in ../database-review and have NOT been applied:
-1. 20261210002410_require_aal2_for_privileged_roles.sql — closes the confirmed owner/admin AAL1 role gap.
+Production currently has migrations 000–022. Candidate migrations are in ../database-review and have NOT been applied to Production:
+1. 20261210010000_password_only_auth.sql — removes AAL2/recent-MFA gates while retaining authentication, role checks, RLS, command fingerprints/expiry, and audit.
 2. 20261210003000_add_get_nodes_rpc.sql — required because authenticated has no direct SELECT privilege on public.nodes.
 3. 20261210003100_sample_node_metrics_for_7d.sql — required for a real seven-day chart rather than the previous 1,440-row/24-hour truncation.
 
-These candidates must be reviewed and tested before production application. The UI will not fully work against the current Production schema until get_nodes() is installed.
+Apply the password-only migration only after test acceptance. Apply feature migrations in their dependency-safe order after reviewing the live schema. The UI will not fully work against the current Production schema until get_nodes() is installed.
 
 ## First Owner bootstrap
 
 There is no public self-service first-Owner RPC by design. Follow ../database-review/OWNER-BOOTSTRAP.md:
 - disable public Auth registration;
 - create exactly one confirmed Auth user;
-- sign in and complete verified TOTP enrollment;
-- run ../database-review/BOOTSTRAP-FIRST-OWNER.sql once in the Production SQL Editor;
+- sign in using email + password;
+- after applying the password-only database migration, run ../database-review/BOOTSTRAP-FIRST-OWNER-PASSWORD-ONLY.sql once in the Production SQL Editor;
 - sign out and back in.
 
-The bootstrap script is guarded and has NOT been executed.
+The password-only bootstrap script is guarded and has NOT been executed. Existing TOTP factors are not deleted automatically.
 
 ## Install on the existing Termux server
 
