@@ -88,6 +88,12 @@ class Api(object):
         """report_node_telemetry(p_payload jsonb) RETURNS void"""
         return self.rpc("report_node_telemetry", {"p_payload": payload})
 
+    def report_metrics(self, payload):
+        """report_metrics(p_payload jsonb) RETURNS void; accepts metric fields only."""
+        allowed = ("cpu_percent", "mem_percent", "disk_percent", "battery_percent", "battery_temp_c", "charging")
+        metrics = {key: payload[key] for key in allowed if key in payload}
+        return self.rpc("report_metrics", {"p_payload": metrics})
+
     def report_service_status(self, services):
         """report_service_status(p_services jsonb) RETURNS void — АРГУМЕНТ p_services, не p_payload."""
         return self.rpc("report_service_status", {"p_services": services})
