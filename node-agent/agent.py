@@ -103,7 +103,7 @@ class Agent(object):
                 exc.code[:100],
             )
         except Exception as exc:  # noqa: BLE001 — агент не должен падать на одной команде
-            LOG.exception("unexpected failure while executing %s", command)
+            LOG.error("unexpected failure while executing %s: %s", command, type(exc).__name__)
             self.finish(
                 command_id,
                 claim_token,
@@ -139,7 +139,7 @@ class Agent(object):
                 self.failures += 1
                 delay = 0
             except Exception:  # noqa: BLE001
-                LOG.exception("loop error")
+                LOG.error("loop error: %s", type(Exception).__name__)
                 self.failures += 1
                 delay = 0
 
@@ -225,9 +225,9 @@ def main(argv=None):
 
     agent = Agent(cfg)
     if args.command == "once":
-        agent.heartbeat()
-        agent.poll_once()
-        return 0
+        heartbeat_ok = agent.heartbeat()
+        poll_ok = agent.poll_once()
+        return 0 if heartbeat_ok and poll_ok else 1
 
     agent.run_forever()
     return 0
