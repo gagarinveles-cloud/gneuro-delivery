@@ -383,7 +383,7 @@
     c.appendChild(recent);
 
     Promise.all([
-      q('nodes').catch(function () { return []; }),
+      rpc('get_nodes', {}).catch(function () { return []; }),
       rpc('get_recent_commands', { p_limit: 200 }).catch(function () { return []; }),
       rpc('get_agent_messages', { p_thread_key: 'orchestrator-admin-panel', p_limit: 100 }).catch(function () { return []; }),
       Promise.resolve([])
@@ -441,7 +441,7 @@
       };
     }
 
-    q('nodes', function (b) { return b.order('created_at', { ascending: false }); }).then(function (rows) {
+    rpc('get_nodes', {}).then(function (rows) {
       state.nodes = rows;
       if (!rows.length) { box.appendChild(el('div', 'empty', 'Узлов нет. Зарегистрируйте первый.')); return; }
       var t = el('table');
@@ -515,7 +515,7 @@
 
     Promise.all([
       q('command_catalog', function (b) { return b.order('command'); }),
-      q('nodes', function (b) { return b.order('name'); })
+      rpc('get_nodes', {})
     ]).then(function (r) {
       state.catalog = r[0];
       state.nodes = r[1];
@@ -656,7 +656,7 @@
     card.appendChild(out);
     c.appendChild(card);
 
-    q('nodes', function (b) { return b.order('name'); }).then(function (rows) {
+    rpc('get_nodes', {}).then(function (rows) {
       if (!rows.length) { var o = el('option', null, '— нет узлов —'); o.value = ''; selNode.appendChild(o); return; }
       rows.forEach(function (n) { var o = el('option', null, n.name); o.value = n.id; selNode.appendChild(o); });
     });
@@ -706,7 +706,7 @@
     card.appendChild(box);
     c.appendChild(card);
 
-    q('nodes', function (b) { return b.order('name'); }).then(function (rows) {
+    rpc('get_nodes', {}).then(function (rows) {
       if (!rows.length) { box.appendChild(el('div', 'empty', 'Узлов нет.')); return; }
       var g = el('div', 'grid g2');
       box.appendChild(g);
