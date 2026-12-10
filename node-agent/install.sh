@@ -106,6 +106,7 @@ mkdir -p "${STATE_DIR}"
 chmod 700 "${STATE_DIR}"
 
 mkdir -p "${HOME}/.config/gneuro-agent"
+chmod 700 "${HOME}/.config/gneuro-agent"
 if [ ! -f "${HOME}/.config/gneuro-agent/config.json" ]; then
   cp "${SRC_DIR}/config.example.json" "${HOME}/.config/gneuro-agent/config.json"
   chmod 600 "${HOME}/.config/gneuro-agent/config.json"
@@ -119,6 +120,26 @@ cd "$(dirname "$0")"
 exec python3 agent.py run --config "${HOME}/.config/gneuro-agent/config.json" "$@"
 LAUNCH
 chmod +x "${PREFIX_DIR}/run.sh"
+
+
+# Отдельный Termux:Boot launcher. Существующий файл не перезаписываем.
+BOOT_DIR="${HOME}/.termux/boot"
+BOOT_FILE="${BOOT_DIR}/start-gneuro-agent"
+mkdir -p "${BOOT_DIR}"
+if [ ! -e "${BOOT_FILE}" ]; then
+  cat > "${BOOT_FILE}" <<'BOOT'
+#!/data/data/com.termux/files/usr/bin/bash
+set -euo pipefail
+termux-wake-lock
+if ! tmux has-session -t gneuro-node 2>/dev/null; then
+  tmux new-session -d -s gneuro-node "$HOME/.local/share/gneuro-agent/run.sh"
+fi
+BOOT
+  chmod 700 "${BOOT_FILE}"
+  say "  создан отдельный Termux:Boot launcher: ${BOOT_FILE}"
+else
+  say "  существующий ${BOOT_FILE} сохранён без изменений"
+fi
 
 say ""
 say "Установлено в ${PREFIX_DIR}"
