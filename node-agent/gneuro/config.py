@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import re
@@ -32,16 +33,14 @@ class Config(object):
                 "supabase_url must look like https://<ref>.supabase.co (no trailing slash)"
             )
         self.anon_key = data["anon_key"].strip()
-        if "service_role" in self.anon_key:
-            raise ConfigError(
-                "anon_key contains 'service_role' — service_role is forbidden on the device"
-            )
+        if not _is_public_anon_key(self.anon_key):
+            raise ConfigError("anon_key must be a Supabase publishable key or legacy JWT with role=anon")
         self.email = data["email"].strip()
         self.password = data["password"]
         self.node_id = data["node_id"].strip()
         self.totp_secret = (data.get("totp_secret") or "").strip() or None
 
-        self.poll_interval_seconds = int(data.get("poll_interval_seconds", 10))
+        self.poll_interval_seconds = int(data.get("poll_interval_seconds", 3))
         self.max_backoff_seconds = int(data.get("max_backoff_seconds", 120))
         self.command_timeout_seconds = int(data.get("command_timeout_seconds", 60))
         self.max_output_bytes = int(data.get("max_output_bytes", 16384))
@@ -88,10 +87,28 @@ class Config(object):
 REQUIRED_KEYS = REQUIRED
 
 
+def _is_public_anon_key(key):
+    if re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]{20,}", key):
+        return True
+    parts = key.split(".")
+    if len(parts) != 3 or not parts[0].startswith("eyJ"):
+        return False
+    try:
+        payload = parts[1] + "=" * (-len(parts[1]) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(payload.encode("ascii")))
+    except (ValueError, UnicodeError):
+        return False
+    return isinstance(claims, dict) and claims.get("role") == "anon"
+
+
 def load(path):
+    if os.path.islink(path):
+        raise ConfigError("config file must not be a symlink")
     if not os.path.isfile(path):
         raise ConfigError("config file not found: %s" % path)
     mode = os.stat(path).st_mode & 0o777
+    if mode & 0o077:
+        raise ConfigError("config file permissions must be 600 (no group/other access)")
     with open(path, "r", encoding="utf-8") as handle:
         try:
             data = json.load(handle)
