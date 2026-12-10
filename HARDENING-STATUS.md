@@ -173,3 +173,18 @@ Latest static CI after the candidate SQL qualification:
 - GitHub Actions run **48534762095** completed successfully.
 - Both `admin-panel` and `node-agent` jobs passed.
 - No production database or tablet changes were made.
+
+
+## Admin Panel direct-read contract correction (2026-12-10)
+
+A live read-only grant/RLS inspection found that the nodes table has a SELECT policy but **no SELECT privilege for authenticated**. The UI's previous direct nodes queries therefore could not work. The commands and agent_messages tables intentionally have neither direct SELECT grants nor policies; their data must be read through scoped RPCs.
+
+Changes on this hardening branch only:
+- Admin Panel node inventory lookups now call get_nodes() instead of querying public.nodes directly.
+- Added candidate migration database-review/20261210003000_add_get_nodes_rpc.sql. The RPC returns only node inventory fields, requires gneuro_private.has_role('viewer'), pins an empty search path, revokes PUBLIC/anon execution and grants authenticated execution.
+- Overview and command history now use get_recent_commands; the overview message count uses get_agent_messages. Removed direct reads of commands and agent_messages.
+- Added static Admin Panel contract tests and wired them into CI to prevent regression to direct reads on restricted tables.
+
+**Important:** the new get_nodes() migration is a candidate and has NOT been applied to Production or Test. The updated UI requires that migration before node inventory views can work. No database or tablet changes were made.
+
+CI run 48535932197 exposed a defect in the newly added test matcher (not an application-code failure); the matcher was corrected in commit fd5e731a617096e1f0a54312822a042a4b0e37e1. A fresh CI run is required to validate the correction.
