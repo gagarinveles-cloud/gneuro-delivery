@@ -17,6 +17,7 @@ _PW_URL = re.compile(r"://[^:/\s]+:[^@/\s]{3,}@")
 class RULES(object):
     JWT = "[REDACTED_JWT]"
     SBP = "[REDACTED_SBP]"
+    SB_SECRET = "[REDACTED_SECRET_KEY]"
     SK = "[REDACTED_KEY]"
     BEARER = "Bearer [REDACTED]"
     ROLE = "[REDACTED_ROLE]"
@@ -30,6 +31,7 @@ def redact(text):
     out = str(text)[:MAX_SCAN]
     out = _JWT.sub(RULES.JWT, out)
     out = _SBP.sub(RULES.SBP, out)
+    out = _SB_SECRET.sub(RULES.SB_SECRET, out)
     out = _SK.sub(RULES.SK, out)
     out = _BEARER.sub(RULES.BEARER, out)
     out = _PW_URL.sub(RULES.URL, out)
@@ -46,6 +48,7 @@ def contains_secret(text):
     return bool(
         _JWT.search(value)
         or _SBP.search(value)
+        or _SB_SECRET.search(value)
         or _SK.search(value)
         or _BEARER.search(value)
         or _ROLE.search(value)
