@@ -16,7 +16,9 @@
     view: 'overview',
     nodes: [],
     catalog: [],
-    lastLogCommand: null
+    lastLogCommand: null,
+    realtimeChannel: null,
+    realtimeTimer: null
   };
 
   /* ---------------- helpers ---------------- */
@@ -70,6 +72,41 @@
     if (s < 86400) return Math.floor(s / 3600) + ' ч назад';
     return Math.floor(s / 86400) + ' дн назад';
   }
+  function metricChart(rows, key, label) {
+    var values = (rows || []).slice().reverse().map(function (r) {
+      var v = Number(r[key]);
+      return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : null;
+    }).filter(function (v) { return v !== null; });
+    var wrap = el('div', 'metric-chart');
+    var head = el('div', 'kv');
+    head.appendChild(el('span', null, label));
+    head.appendChild(el('span', null, values.length ? values[values.length - 1].toFixed(1) + '%' : 'нет данных'));
+    wrap.appendChild(head);
+    if (!values.length) {
+      wrap.appendChild(el('div', 'empty', 'Исторических значений пока нет.'));
+      return wrap;
+    }
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 640 100');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', label);
+    var points = values.map(function (v, i) {
+      var x = values.length === 1 ? 320 : (i / (values.length - 1)) * 620 + 10;
+      var y = 90 - (v / 100) * 80;
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+    var line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    line.setAttribute('points', points);
+    line.setAttribute('fill', 'none');
+    line.setAttribute('stroke', 'currentColor');
+    line.setAttribute('stroke-width', '3');
+    line.setAttribute('stroke-linecap', 'round');
+    line.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(line);
+    wrap.appendChild(svg);
+    return wrap;
+  }
+
   function pill(v) {
     var s = String(v || '').toLowerCase();
     return '<span class="pill ' + esc(s) + '">' + esc(v || '—') + '</span>';
@@ -131,7 +168,7 @@
   function boot() {
     state.cfg = loadCfg();
     if (!state.cfg || !state.cfg.url || !state.cfg.key) {
-      $('setupUrl').value = 'https://qwommrrrgtxfkduzhwde.supabase.co';
+      $('setupUrl').value = 'https://ngqrbtmlqjoffnvgstcq.supabase.co';
       showScreen('setup');
       return;
     }
@@ -265,6 +302,7 @@
   function enterApp() {
     showScreen('app');
     loadRole().then(function () {
+      startRealtime();
       render();
     });
   }
@@ -289,10 +327,41 @@
   }
 
   function logout() {
+    if (state.realtimeChannel) {
+      sb.removeChannel(state.realtimeChannel);
+      state.realtimeChannel = null;
+    }
+    if (state.realtimeTimer) {
+      clearTimeout(state.realtimeTimer);
+      state.realtimeTimer = null;
+    }
     sb.auth.signOut().then(function () {
       state.session = null; state.role = null;
       showScreen('login');
     });
+  }
+
+  function queueLiveRefresh() {
+    if (state.view !== 'overview' && state.view !== 'telemetry') return;
+    if (state.realtimeTimer) clearTimeout(state.realtimeTimer);
+    state.realtimeTimer = setTimeout(function () {
+      state.realtimeTimer = null;
+      render();
+    }, 1200);
+  }
+
+  function startRealtime() {
+    if (!sb || !state.session || !state.role) return;
+    if (state.realtimeChannel) sb.removeChannel(state.realtimeChannel);
+    state.realtimeChannel = sb.channel('gneuro-admin-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'node_live' }, queueLiveRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'services' }, queueLiveRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'command_events' }, queueLiveRefresh)
+      .subscribe(function (status) {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          banner('Realtime недоступен. Используйте кнопку «Обновить».', 'warn');
+        }
+      });
   }
 
   /* ---------------- navigation ---------------- */
@@ -701,52 +770,109 @@
 
   VIEWS.telemetry = function (c) {
     var card = el('div', 'card');
-    card.appendChild(el('h3', null, 'Состояние узлов'));
-    var box = el('div');
-    card.appendChild(box);
+    card.appendChild(el('h3', null, 'Историческая телеметрия'));
+    var row = el('div', 'row');
+    var field = el('div', 'field');
+    field.appendChild(el('label', null, 'Период'));
+    var range = el('select');
+    [['1h', '1 час'], ['24h', '24 часа'], ['7d', '7 дней']].forEach(function (item) {
+      var option = el('option', null, item[1]);
+      option.value = item[0];
+      range.appendChild(option);
+    });
+    range.value = '24h';
+    field.appendChild(range);
+    var refresh = el('button', 'btn ghost', 'Обновить');
+    refresh.style.width = 'auto';
+    row.appendChild(field);
+    row.appendChild(refresh);
+    card.appendChild(row);
+    card.appendChild(el('p', 'hint', 'Текущие показатели обновляются через Realtime. История запрашивается из metrics; период 7 дней использует равномерную выборку до 1 440 точек.'));
     c.appendChild(card);
 
-    rpc('get_nodes', {}).then(function (rows) {
-      if (!rows.length) { box.appendChild(el('div', 'empty', 'Узлов нет.')); return; }
-      var g = el('div', 'grid g2');
-      box.appendChild(g);
-      rows.forEach(function (n) {
-        var d = el('div', 'card');
-        d.appendChild(el('h3', null, n.name));
-        var body = el('div');
-        body.appendChild(el('div', 'empty', 'Загрузка…'));
-        d.appendChild(body);
-        g.appendChild(d);
-        rpc('get_node_status', { p_node: n.id }).then(function (s) {
-          body.innerHTML = '';
-          var live = s.live || {};
-          [['CPU', live.cpu_percent, '%'], ['RAM', live.mem_percent, '%'], ['Диск', live.disk_percent, '%'],
-           ['Батарея', live.battery_percent, '%'], ['Темп.', live.battery_temp_c, '°C']].forEach(function (p) {
-            var r = el('div', 'kv');
-            r.appendChild(el('span', null, p[0]));
-            r.appendChild(el('span', null, (p[1] === null || p[1] === undefined) ? '—' : (Math.round(p[1] * 10) / 10) + p[2]));
-            body.appendChild(r);
-          });
-          var r2 = el('div', 'kv');
-          r2.appendChild(el('span', null, 'Связь'));
-          r2.appendChild(el('span', null, fmtAgo(live.received_at || n.last_seen_at)));
-          body.appendChild(r2);
-          var svc = s.services || [];
-          if (svc.length) {
-            body.appendChild(el('h3', null, 'Сервисы'));
-            svc.forEach(function (x) {
-              var r = el('div', 'kv');
-              r.appendChild(el('span', null, x.name));
-              r.appendChild(el('span', null, x.status + (x.pid ? ' · pid ' + x.pid : '')));
-              body.appendChild(r);
+    var nodesBox = el('div');
+    nodesBox.style.marginTop = '14px';
+    c.appendChild(nodesBox);
+
+    function loadNodes() {
+      nodesBox.innerHTML = '';
+      nodesBox.appendChild(el('div', 'empty', 'Загрузка узлов и метрик…'));
+      var windows = { '1h': 3600000, '24h': 86400000, '7d': 604800000 };
+      var since = new Date(Date.now() - windows[range.value]).toISOString();
+      rpc('get_nodes', {}).then(function (nodes) {
+        nodesBox.innerHTML = '';
+        if (!nodes.length) {
+          nodesBox.appendChild(el('div', 'empty', 'Узлов нет. Сначала зарегистрируйте узел.'));
+          return;
+        }
+        nodes.forEach(function (n) {
+          var nodeCard = el('div', 'card');
+          nodeCard.style.marginBottom = '14px';
+          nodeCard.appendChild(el('h3', null, n.name));
+          var body = el('div', 'grid g2');
+          nodeCard.appendChild(body);
+          nodesBox.appendChild(nodeCard);
+
+          Promise.all([
+            rpc('get_node_status', { p_node: n.id }),
+            rpc('get_node_metrics', { p_node: n.id, p_since: since, p_limit: 1440 })
+          ]).then(function (result) {
+            var status = result[0] || {};
+            var live = status.live || {};
+            var current = el('div', 'card');
+            current.appendChild(el('h3', null, 'Текущее состояние'));
+            [
+              ['CPU', live.cpu_percent, '%'],
+              ['RAM', live.mem_percent, '%'],
+              ['Диск', live.disk_percent, '%'],
+              ['Батарея', live.battery_percent, '%'],
+              ['Температура', live.battery_temp_c, '°C']
+            ].forEach(function (p) {
+              var line = el('div', 'kv');
+              line.appendChild(el('span', null, p[0]));
+              line.appendChild(el('span', null, p[1] === null || p[1] === undefined ? '—' : (Math.round(p[1] * 10) / 10) + p[2]));
+              current.appendChild(line);
             });
-          }
-        }).catch(function (e) {
-          body.innerHTML = '';
-          body.appendChild(el('div', 'err', e.message));
+            var seen = live.received_at || n.last_seen_at;
+            var online = seen && (Date.now() - new Date(seen).getTime() <= 30000);
+            var connection = el('div', 'kv');
+            connection.appendChild(el('span', null, 'Связь'));
+            connection.appendChild(el('span', null, online ? 'online · ' + fmtAgo(seen) : 'offline · ' + fmtAgo(seen)));
+            current.appendChild(connection);
+            body.appendChild(current);
+
+            var chartCard = el('div', 'card');
+            chartCard.appendChild(el('h3', null, 'История · ' + range.options[range.selectedIndex].text));
+            var metrics = Array.isArray(result[1]) ? result[1] : [];
+            chartCard.appendChild(metricChart(metrics, 'cpu_percent', 'CPU'));
+            chartCard.appendChild(metricChart(metrics, 'mem_percent', 'RAM'));
+            chartCard.appendChild(metricChart(metrics, 'disk_percent', 'Диск'));
+            body.appendChild(chartCard);
+
+            var services = status.services || [];
+            if (services.length) {
+              var svcCard = el('div', 'card');
+              svcCard.appendChild(el('h3', null, 'Сервисы'));
+              services.forEach(function (service) {
+                var line = el('div', 'kv');
+                line.appendChild(el('span', null, service.name));
+                line.appendChild(el('span', null, service.status + (service.pid ? ' · pid ' + service.pid : '')));
+                svcCard.appendChild(line);
+              });
+              nodeCard.appendChild(svcCard);
+            }
+          }).catch(function (e) {
+            body.appendChild(el('div', 'err', e.message));
+          });
         });
+      }).catch(function (e) {
+        nodesBox.innerHTML = '';
+        nodesBox.appendChild(el('div', 'err', e.message));
       });
-    });
+    }
+    range.onchange = loadNodes;
+    refresh.onclick = loadNodes;
+    loadNodes();
   };
 
   VIEWS.roles = function (c) {
