@@ -1,3 +1,7 @@
+> **SUPERSEDED / CORRECTION (2026-12-10):** This historical report contains inaccurate archive-integrity claims and a wrong Node Agent SHA-256. The Node Agent ZIP currently fails CRC-32 for `gneuro-node-agent/README.md`; its verified SHA-256 is `d4f2c6f2ddefeb12285d5a65bd8e07bb61d38a3cf11aa1ff88e529f8c6f82c32`. The Admin Panel ZIP passes CRC-32 and its SHA-256 is `ecea968ec000bf9dee13dc931c32bb6bcc873a33a964dfdcf7378e21b8e42116`. Extracted source and current hardening changes are tracked separately. **Do not use the original Node Agent ZIP for deployment.** See [HARDENING-STATUS.md](HARDENING-STATUS.md) for the current state; all test claims below are historical and must not be treated as validation of the current branch.
+
+---
+
 # RESULT — G-NEURO Node Agent + Admin deploy package
 
 **thread_key:** `orchestrator-admin-panel`
