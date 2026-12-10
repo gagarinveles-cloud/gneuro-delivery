@@ -23,7 +23,7 @@ from gneuro import totp as totp_mod  # noqa: E402
 def make_cfg(tmpdir, **overrides):
     data = {
         "supabase_url": "https://qwommrrrgtxfkduzhwde.supabase.co",
-        "anon_key": "anon-key-not-a-real-jwt",
+        "anon_key": "sb_publishable_abcdefghijklmnopqrstuvwxyz",
         "email": "node@example.com",
         "password": "secret-password",
         "node_id": "11111111-2222-3333-4444-555555555555",
@@ -57,6 +57,14 @@ class TestConfig(unittest.TestCase):
         with self.assertRaises(config_mod.ConfigError):
             make_cfg(self.tmp, anon_key="eyJhbGciOiJIUzI1NiJ9.service_role.abc")
 
+    def test_rejects_secret_key(self):
+        with self.assertRaises(config_mod.ConfigError):
+            make_cfg(self.tmp, anon_key="sb_secret_abcdefghijklmnopqrstuvwxyz")
+
+    def test_rejects_non_anon_jwt(self):
+        with self.assertRaises(config_mod.ConfigError):
+            make_cfg(self.tmp, anon_key="eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.signature")
+
     def test_rejects_out_of_range_poll(self):
         with self.assertRaises(config_mod.ConfigError):
             make_cfg(self.tmp, poll_interval_seconds=0)
@@ -73,6 +81,10 @@ class TestRedaction(unittest.TestCase):
         out = redact.redact("token=" + token)
         self.assertNotIn(token, out)
         self.assertIn("REDACTED", out)
+
+    def test_sb_secret_key(self):
+        token = "sb_secret_abcdefghijklmnopqrstuvwxyz"
+        self.assertNotIn(token, redact.redact("key=" + token))
 
     def test_sbp_token(self):
         out = redact.redact("Authorization: sbp_abcdefghijklmnopqrstuvwxyz")
