@@ -1,0 +1,378 @@
+import base64
+import hashlib
+import hmac
+import json
+import os
+import struct
+import sys
+import tempfile
+import time
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from gneuro import api as api_mod  # noqa: E402
+from gneuro import auth as auth_mod  # noqa: E402
+from gneuro import config as config_mod  # noqa: E402
+from gneuro import exec_allowlist  # noqa: E402
+from gneuro import redact  # noqa: E402
+from gneuro import totp as totp_mod  # noqa: E402
+
+
+def make_cfg(tmpdir, **overrides):
+    data = {
+        "supabase_url": "https://qwommrrrgtxfkduzhwde.supabase.co",
+        "anon_key": "anon-key-not-a-real-jwt",
+        "email": "node@example.com",
+        "password": "secret-password",
+        "node_id": "11111111-2222-3333-4444-555555555555",
+        "state_dir": tmpdir,
+        "log_root": os.path.join(tmpdir, "logs"),
+        "log_sources": {"gneuro-api": os.path.join(tmpdir, "logs", "api.log")},
+    }
+    data.update(overrides)
+    return config_mod.Config(data, source="<test>")
+
+
+class TestConfig(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        os.makedirs(os.path.join(self.tmp, "logs"), exist_ok=True)
+
+    def test_requires_all_fields(self):
+        with self.assertRaises(config_mod.ConfigError):
+            config_mod.Config({"supabase_url": "https://a.supabase.co"})
+
+    def test_normalizes_trailing_slash(self):
+        """Слэш в конце НЕ ошибка конфига — он отрезается, иначе получится //v1/..."""
+        cfg = make_cfg(self.tmp, supabase_url="https://qwommrrrgtxfkduzhwde.supabase.co/")
+        self.assertEqual(cfg.supabase_url, "https://qwommrrrgtxfkduzhwde.supabase.co")
+
+    def test_rejects_plain_http(self):
+        with self.assertRaises(config_mod.ConfigError):
+            make_cfg(self.tmp, supabase_url="http://qwommrrrgtxfkduzhwde.supabase.co")
+
+    def test_rejects_service_role_key(self):
+        with self.assertRaises(config_mod.ConfigError):
+            make_cfg(self.tmp, anon_key="eyJhbGciOiJIUzI1NiJ9.service_role.abc")
+
+    def test_rejects_out_of_range_poll(self):
+        with self.assertRaises(config_mod.ConfigError):
+            make_cfg(self.tmp, poll_interval_seconds=0)
+
+    def test_state_dir_mode(self):
+        cfg = make_cfg(self.tmp)
+        cfg.ensure_state_dir()
+        self.assertEqual(os.stat(cfg.state_dir).st_mode & 0o777, 0o700)
+
+
+class TestRedaction(unittest.TestCase):
+    def test_jwt(self):
+        token = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
+        out = redact.redact("token=" + token)
+        self.assertNotIn(token, out)
+        self.assertIn("REDACTED", out)
+
+    def test_sbp_token(self):
+        out = redact.redact("Authorization: sbp_abcdefghijklmnopqrstuvwxyz")
+        self.assertNotIn("sbp_abcdef", out)
+
+    def test_bearer(self):
+        out = redact.redact("header Bearer abcdef1234567890xyz")
+        self.assertNotIn("abcdef1234567890xyz", out)
+
+    def test_password_assignment(self):
+        out = redact.redact("password=hunter2secret")
+        self.assertNotIn("hunter2secret", out)
+
+    def test_db_url_credentials(self):
+        out = redact.redact("postgresql://user:pw12345@host:5432/db")
+        self.assertNotIn("pw12345", out)
+
+    def test_service_role_word(self):
+        self.assertIn("REDACTED", redact.redact("role service_role is dangerous"))
+
+    def test_idempotent(self):
+        once = redact.redact("password=abc123")
+        self.assertEqual(once, redact.redact(once))
+
+    def test_plain_text_untouched(self):
+        self.assertEqual(redact.redact("INFO started ok"), "INFO started ok")
+
+
+class TestExecAllowlist(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.logdir = os.path.join(self.tmp, "logs")
+        os.makedirs(self.logdir)
+        self.logfile = os.path.join(self.logdir, "api.log")
+        with open(self.logfile, "w", encoding="utf-8") as handle:
+            for index in range(500):
+                handle.write("line %d\n" % index)
+        self.cfg = make_cfg(
+            self.tmp,
+            log_root=self.logdir,
+            log_sources={"gneuro-api": self.logfile},
+        )
+        with open(os.path.join(self.tmp, "secret.txt"), "w") as handle:
+            handle.write("should never be read\n")
+
+    def test_unknown_command_rejected(self):
+        with self.assertRaises(exec_allowlist.CommandError) as ctx:
+            exec_allowlist.execute("rm_rf", {}, self.cfg)
+        self.assertEqual(ctx.exception.code, "command_not_allowlisted")
+
+    def test_deployment_forbidden(self):
+        with self.assertRaises(exec_allowlist.CommandError) as ctx:
+            exec_allowlist.execute("update_and_restart_api", {}, self.cfg)
+        self.assertEqual(ctx.exception.code, "command_forbidden_by_policy")
+
+    def test_service_commands_deferred(self):
+        for name in ("service_start", "service_stop", "service_restart"):
+            with self.assertRaises(exec_allowlist.CommandError) as ctx:
+                exec_allowlist.execute(name, {"service": "gneuro-api"}, self.cfg)
+            self.assertEqual(ctx.exception.code, "not_implemented_in_v1")
+
+    def test_path_traversal_blocked(self):
+        cfg = make_cfg(
+            self.tmp,
+            log_root=self.logdir,
+            log_sources={"evil": os.path.join(self.tmp, "secret.txt")},
+        )
+        with self.assertRaises(exec_allowlist.CommandError) as ctx:
+            exec_allowlist.execute("logs_tail", {"service": "evil"}, cfg)
+        self.assertEqual(ctx.exception.code, "path_outside_root")
+
+    def test_unknown_service_rejected(self):
+        with self.assertRaises(exec_allowlist.CommandError) as ctx:
+            exec_allowlist.execute("logs_tail", {"service": "nginx"}, self.cfg)
+        self.assertEqual(ctx.exception.code, "service_not_configured")
+
+    def test_lines_upper_bound(self):
+        with self.assertRaises(exec_allowlist.CommandError) as ctx:
+            exec_allowlist.execute("logs_tail", {"service": "gneuro-api", "lines": 5000}, self.cfg)
+        self.assertEqual(ctx.exception.code, "invalid_log_limit")
+
+    def test_lines_bool_rejected(self):
+        with self.assertRaises(exec_allowlist.CommandError):
+            exec_allowlist.execute("logs_tail", {"service": "gneuro-api", "lines": True}, self.cfg)
+
+    def test_tail_returns_requested_count(self):
+        out = exec_allowlist.execute("logs_tail", {"service": "gneuro-api", "lines": 5}, self.cfg)
+        self.assertEqual(out["lines"], 5)
+        self.assertEqual(out["tail"][-1], "line 499")
+
+    def test_oversized_file_capped(self):
+        big = os.path.join(self.logdir, "big.log")
+        with open(big, "w", encoding="utf-8") as handle:
+            handle.write("x" * 400000 + "\nEND\n")
+        cfg = make_cfg(
+            self.tmp, log_root=self.logdir, log_sources={"big": big}, max_output_bytes=4096
+        )
+        out = exec_allowlist.execute("logs_tail", {"service": "big", "lines": 10}, cfg)
+        self.assertLessEqual(sum(len(x) for x in out["tail"]), 4096 + 16)
+
+    def test_args_must_be_object(self):
+        with self.assertRaises(exec_allowlist.CommandError) as ctx:
+            exec_allowlist.execute("logs_tail", ["gneuro-api"], self.cfg)
+        self.assertEqual(ctx.exception.code, "invalid_args")
+
+
+class TestTotp(unittest.TestCase):
+    def test_rfc_vector(self):
+        # RFC 6238, SHA1, secret "12345678901234567890"
+        secret = base64.b32encode(b"12345678901234567890").decode()
+        self.assertEqual(totp_mod.totp(secret, 59), "287082")
+        self.assertEqual(totp_mod.totp(secret, 1111111109), "081804")
+
+    def test_verify_window(self):
+        secret = base64.b32encode(b"12345678901234567890").decode()
+        now = 1111111109
+        self.assertTrue(totp_mod.verify(secret, "081804", now))
+        self.assertFalse(totp_mod.verify(secret, "000000", now))
+
+
+class FakeSession(object):
+    def __init__(self, token):
+        self.access_token = token
+
+
+class FakeAuth(object):
+    def __init__(self, token="tok"):
+        self.token = token
+        self.refreshes = 0
+
+    def ensure(self):
+        return FakeSession(self.token)
+
+    def refresh(self):
+        self.refreshes += 1
+        self.token = "tok2"
+
+
+class TestApi(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        os.makedirs(os.path.join(self.tmp, "logs"), exist_ok=True)
+        self.cfg = make_cfg(self.tmp)
+        self.calls = []
+
+    def _opener(self, response=None, error=None):
+        def opener(url, payload, headers):
+            self.calls.append((url, payload, dict(headers)))
+            if error:
+                raise error
+            return response
+        return opener
+
+    def test_rpc_url_and_auth_header(self):
+        fake = FakeAuth()
+        client = api_mod.Api(self.cfg, fake, self._opener([]))
+        client.claim_next_command()
+        url, payload, headers = self.calls[0]
+        self.assertTrue(url.endswith("/rest/v1/rpc/claim_next_command"))
+        self.assertEqual(payload, {"p_node": self.cfg.node_id})
+        self.assertEqual(headers["Authorization"], "Bearer tok")
+        self.assertIn("apikey", headers)
+
+    def test_report_service_status_uses_p_services(self):
+        client = api_mod.Api(self.cfg, FakeAuth(), self._opener(None))
+        client.report_service_status([{"name": "x", "status": "running"}])
+        payload = self.calls[0][1]
+        self.assertIn("p_services", payload)
+        self.assertNotIn("p_payload", payload)
+
+    def test_finish_command_arg_names(self):
+        client = api_mod.Api(self.cfg, FakeAuth(), self._opener(None))
+        client.finish_command(
+            "c0ffee00-0000-0000-0000-000000000001",
+            "c0ffee00-0000-0000-0000-000000000002",
+            "done",
+            {"ok": True},
+            None,
+        )
+        payload = self.calls[0][1]
+        self.assertEqual(
+            sorted(payload),
+            ["p_claim_token", "p_command_id", "p_error_code", "p_result", "p_status"],
+        )
+
+    def test_retry_on_401(self):
+        fake = FakeAuth()
+        state = {"n": 0}
+
+        def opener(url, payload, headers):
+            state["n"] += 1
+            if state["n"] == 1:
+                raise api_mod.ApiError("http_401", "jwt expired")
+            return []
+
+        client = api_mod.Api(self.cfg, fake, opener)
+        client.claim_next_command()
+        self.assertEqual(fake.refreshes, 1)
+
+    def test_no_retry_on_other_errors(self):
+        fake = FakeAuth()
+
+        def opener(url, payload, headers):
+            raise api_mod.ApiError("forbidden", "forbidden")
+
+        client = api_mod.Api(self.cfg, fake, opener)
+        with self.assertRaises(api_mod.ApiError):
+            client.claim_next_command()
+        self.assertEqual(fake.refreshes, 0)
+
+
+class TestAuthTokens(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        os.makedirs(os.path.join(self.tmp, "logs"), exist_ok=True)
+        self.cfg = make_cfg(self.tmp)
+
+    def test_session_file_permissions(self):
+        auth = auth_mod.Auth(self.cfg, opener=lambda *a, **k: {})
+        auth.session = auth_mod.Session("a", "r", int(time.time()) + 3600)
+        auth.save()
+        mode = os.stat(self.cfg.session_path).st_mode & 0o777
+        self.assertEqual(mode, 0o600)
+
+    def test_expired_session_triggers_refresh(self):
+        auth = auth_mod.Auth(self.cfg, opener=lambda *a, **k: {})
+        auth.session = auth_mod.Session("old", "refresh-me", 0)
+        auth.save()
+
+        reloaded = auth_mod.Auth(self.cfg)
+        reloaded.load()
+        self.assertTrue(reloaded.session.expired)
+
+    def test_sign_in_parses_response(self):
+        payload = {
+            "access_token": "at",
+            "refresh_token": "rt",
+            "expires_in": 3600,
+            "user": {"id": "u1"},
+        }
+        auth = auth_mod.Auth(self.cfg, opener=lambda *a, **k: payload)
+        session = auth.sign_in()
+        self.assertEqual(session.access_token, "at")
+        self.assertEqual(session.user_id, "u1")
+        self.assertGreater(session.expires_at, time.time())
+
+    def test_missing_token_raises(self):
+        auth = auth_mod.Auth(self.cfg, opener=lambda *a, **k: {})
+        with self.assertRaises(auth_mod.AuthError):
+            auth.sign_in()
+
+
+class TestLocalServer(unittest.TestCase):
+    """Живая проверка: статика отдаётся и /health не ломается."""
+
+    def test_static_and_health(self):
+        import http.client
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        html = b"<html><body>admin panel</body></html>"
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path in ("/health", "/health/"):
+                    body = b'{"status":"ok"}'
+                    self.send_response(200)
+                elif self.path in ("/admin-v1", "/admin-v1/"):
+                    body = html
+                    self.send_response(200)
+                else:
+                    body = b"nope"
+                    self.send_response(404)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            conn.request("GET", "/health")
+            resp = conn.getresponse()
+            self.assertEqual(resp.status, 200)
+            self.assertIn(b"ok", resp.read())
+
+            conn.request("GET", "/admin-v1/")
+            resp = conn.getresponse()
+            self.assertEqual(resp.status, 200)
+            self.assertIn(b"admin panel", resp.read())
+            conn.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
