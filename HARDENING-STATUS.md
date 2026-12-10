@@ -2,7 +2,7 @@
 
 **Branch:** `hardening/node-agent-v1.1-2026-12-10`  
 **Repository:** `gagarinveles-cloud/gneuro-delivery`  
-**Last verified commit:** `e9d104dc198a4184621b4cca9f9a607f07f2da4b`  
+**Latest CI-tested source commit:** `3e184f12400e83ff25596453805a2fb9f3a9c279`  
 **As of:** 2026-12-10  
 **Deployment status:** NOT DEPLOYED. Tablet, production Supabase, and `main` were not modified.
 
@@ -207,3 +207,40 @@ Latest CI run **48536516502** completed successfully on commit 98f19c8df68930efa
 - Node Agent compile, 40 unit tests, installer syntax checks and deployment archive build: passed.
 
 This is still static/contract validation. Browser tests against an authenticated session and live node round-trip remain blocked by the required Owner MFA bootstrap and separately provisioned agent identity. Production and tablet remain unchanged.
+
+
+## Final package and bootstrap preparation (2026-12-10)
+
+Latest GitHub Actions run **48537315316** on commit 3e184f12400e83ff25596453805a2fb9f3a9c279 completed successfully:
+- Admin Panel JavaScript syntax, static DB-access contract tests, probe Python syntax, installer shell syntax and deployment ZIP build/upload: passed.
+- Node Agent compile, 40 unit tests, installer shell syntax and deployment ZIP build/upload: passed.
+
+Downloaded and independently verified the actual inner deployment archives (not the outer GitHub artifact wrappers):
+- Admin Panel: 24,803 bytes, 10 ZIP entries / 7 files, CRC-32 PASS, SHA-256 23852de1516907520312787b0d34492bf23bcdd1207e7611240ad485850a6d71.
+- Node Agent: 27,229 bytes, 22 ZIP entries / 19 files, CRC-32 PASS, SHA-256 ef4a5e0b327a81d36e10de8235373ab9072a1de9e2ab9ef56c45704b372347d0.
+- Admin Panel archive contains only deployable files and README; CI-only tests are excluded.
+- Independent local verification: Node Agent 40/40 tests passed; both installers completed dry-run without modifying the target; Admin Panel JavaScript and Python probe scripts passed syntax checks.
+
+First Owner bootstrap is now prepared but remains manual and unapplied:
+- Added database-review/BOOTSTRAP-FIRST-OWNER.sql and database-review/OWNER-BOOTSTRAP.md.
+- The script aborts unless exactly one active Auth user exists, the email is confirmed, a verified TOTP factor exists, no Owner exists, and the user has no pre-existing role.
+- Production auth schema was read-only inspected to confirm the Auth user and MFA factor columns/enums used by the guard.
+- No Auth user, role, access agent or node was created.
+
+Latest read-only Production state remains: auth.users=0, user_roles=0, nodes=0, access_agents=0. Production migrations remain 000–022. Test remains behind at 001–020 and was not changed.
+
+## Security Advisor status
+
+- Supabase security check reports no critical findings.
+- The linter still reports 29 warning-level SECURITY DEFINER functions executable by authenticated. These are intentional application RPC entry points with per-function authorization checks, pinned search_path and anon execution revoked; the warning is not suppressed or claimed as resolved.
+- Four RLS-enabled tables have no policies and no authenticated/anon SELECT grants: access_agents, agent_messages, command_confirmations and commands. This is intentional default-deny access; the panel uses narrowly scoped RPCs where needed.
+- The reviewed code paths did not reveal another high-confidence authorization bypass, but this remains a static review, not a penetration test or exhaustive formal audit.
+
+## Remaining hard blockers
+
+1. Owner must create the first confirmed Supabase Auth user with public registration disabled, then sign in and complete TOTP enrollment. Do not send credentials, TOTP seeds or recovery codes in chat.
+2. The three candidate migrations (AAL2 role gate, get_nodes RPC, 7-day metrics sampling) still require controlled authenticated validation before Production application.
+3. Admin Panel must be installed on a confirmed static-serving host. Its installer only copies files locally; it does not expose the API to the Internet. Remote access needs a separately reviewed HTTPS access layer.
+4. Only after Owner bootstrap, migration validation and a registered dedicated tablet-agent identity can the node be registered and a live agent-to-database round-trip tested.
+
+No changes were made to main, Production/Test database schema, the tablet, the running API, Termux files or network exposure.
