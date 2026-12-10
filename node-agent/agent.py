@@ -138,8 +138,8 @@ class Agent(object):
                 LOG.error("auth error: %s", redact.redact(str(exc)))
                 self.failures += 1
                 delay = 0
-            except Exception:  # noqa: BLE001
-                LOG.error("loop error: %s", type(Exception).__name__)
+            except Exception as exc:  # noqa: BLE001
+                LOG.error("loop error: %s", type(exc).__name__)
                 self.failures += 1
                 delay = 0
 
