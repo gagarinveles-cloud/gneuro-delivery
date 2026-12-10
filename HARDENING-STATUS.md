@@ -188,3 +188,22 @@ Changes on this hardening branch only:
 **Important:** the new get_nodes() migration is a candidate and has NOT been applied to Production or Test. The updated UI requires that migration before node inventory views can work. No database or tablet changes were made.
 
 CI run 48535932197 exposed a defect in the newly added test matcher (not an application-code failure); the matcher was corrected in commit fd5e731a617096e1f0a54312822a042a4b0e37e1. A fresh CI run is required to validate the correction.
+
+
+## Realtime and historical telemetry completion (2026-12-10)
+
+Additional Admin Panel functionality added on the hardening branch:
+- Supabase Realtime subscriptions now listen to the Production publication's verified tables: node_live, services and command_events. Overview and telemetry views refresh with a short debounce; the channel is removed on logout.
+- Telemetry view now offers 1h, 24h and 7d ranges, current CPU/RAM/disk/battery/temperature/connection state, service status and historical CPU/RAM/disk sparklines.
+- The setup screen now defaults to the Production project URL rather than the stale Test project URL.
+- Added candidate migration database-review/20261210003100_sample_node_metrics_for_7d.sql. It samples evenly across the requested period with a maximum of 1,440 returned points, so a seven-day view is not silently limited to the latest 24 hours.
+
+The Production Realtime publication was read-only inspected and contains command_events, node_live and services. The existing get_node_metrics RPC was inspected; its prior 1,440-row limit would truncate a 7-day window at the agent's 60-second sampling cadence. Both candidate migrations remain unapplied.
+
+Latest CI run **48536516502** completed successfully on commit 98f19c8df68930efa90ac9fb73235fa981d9561f:
+- Admin Panel JavaScript syntax check: passed.
+- Admin Panel static contract tests: passed.
+- Admin Panel probe and installer syntax checks: passed.
+- Node Agent compile, 40 unit tests, installer syntax checks and deployment archive build: passed.
+
+This is still static/contract validation. Browser tests against an authenticated session and live node round-trip remain blocked by the required Owner MFA bootstrap and separately provisioned agent identity. Production and tablet remain unchanged.
