@@ -669,7 +669,7 @@
   };
 
   function pollLog(id, out, n) {
-    if (n > 20) { out.textContent += '\n\nУзел не ответил за отведённое время.'; return; }
+    if (n > 28) { out.textContent += '\n\nУзел не ответил за отведённое время (70 с).'; return; }
     rpc('get_command_status', { p_command_id: id }).then(function (s) {
       if (s.status === 'done') {
         return rpc('get_command_output', { p_command_id: id }).then(function (o) {
