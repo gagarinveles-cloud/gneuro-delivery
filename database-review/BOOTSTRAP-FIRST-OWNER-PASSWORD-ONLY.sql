@@ -4,7 +4,6 @@
 --   1) Public Auth registration is disabled.
 --   2) Exactly one active Auth user exists and has a confirmed email.
 --   3) No Owner role and no role row already exists.
--- This script deliberately does NOT require or inspect MFA/TOTP factors.
 
 BEGIN;
 
