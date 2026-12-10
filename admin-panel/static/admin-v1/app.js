@@ -251,21 +251,32 @@
       var d = r.data;
       state.enrollId = d.id;
       var qr = d.totp && (d.totp.qr_code || d.totp.qr_code_svg);
-      if (qr) {
-        var img = document.createElement('img');
-        img.alt = 'QR для настройки TOTP';
-        if (qr.indexOf('<svg') === 0) {
-          img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(qr);
-        } else if (/^data:image\/(svg\+xml|png);base64,/.test(qr)) {
-          img.src = qr;
-        } else {
-          errBox('mfaErr', 'Сервер вернул QR в неподдерживаемом формате.');
-          return;
-        }
-        $('mfaQr').textContent = '';
-        $('mfaQr').appendChild(img);
-      }
+      // Keep manual enrollment available even when the QR format is unfamiliar.
       $('mfaSecret').textContent = (d.totp && d.totp.secret) || '—';
+      $('mfaQr').textContent = '';
+      if (typeof qr === 'string' && qr.trim()) {
+        var rawQr = qr.trim();
+        var qrSrc = null;
+        // Supabase may return raw SVG, an SVG data URI, or a base64 image data URI.
+        if (/^(?:<\\?xml[\\s\\S]*?\\s*)?<svg[\\s>]/i.test(rawQr)) {
+          qrSrc = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(rawQr);
+        } else if (/^data:image\\/(?:svg\\+xml|png)(?:;[^,]*)?,/i.test(rawQr)) {
+          qrSrc = rawQr;
+        }
+        if (qrSrc) {
+          var img = document.createElement('img');
+          img.alt = 'QR для настройки TOTP';
+          img.onerror = function () {
+            $('mfaQr').textContent = 'QR не удалось отобразить. Используйте секрет ниже для ручной настройки.';
+          };
+          img.src = qrSrc;
+          $('mfaQr').appendChild(img);
+        } else {
+          $('mfaQr').textContent = 'QR получен в неизвестном формате. Используйте секрет ниже для ручной настройки.';
+        }
+      } else {
+        $('mfaQr').textContent = 'QR не получен. Используйте секрет ниже для ручной настройки.';
+      }
       $('mfaCode').value = '';
       $('mfaCode').focus();
     });
