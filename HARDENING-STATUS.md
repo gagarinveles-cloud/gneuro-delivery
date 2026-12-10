@@ -8,12 +8,15 @@
 
 ## CI verification
 
-GitHub Actions run **48528349301** completed successfully on commit `e9d104dc198a4184621b4cca9f9a607f07f2da4b`.
+GitHub Actions run **48529137770** completed successfully on commit `1bc9e14f3c548a170e6e1a9aa16c12e075b59d5d`.
 
 - Python 3.13 compileall: passed.
 - Node Agent unit tests: **40 passed, 0 failed**.
 - Admin Panel JavaScript syntax check (Node 22): passed.
 - Admin Panel probe Python syntax checks: passed.
+- Deployment ZIP built and uploaded by CI; downloaded and independently verified: **22 ZIP entries, CRC-32 PASS, no corrupt entries**.
+- Deployment ZIP SHA-256: `e04671c6cb075b9bc2527fe2bbd7232144c3cdec5150091d3224dffc520809ee` (27,229 bytes).
+- Archive contains 19 files plus directory entries; README, SECURITY, installer, example config and unit tests are present. Secret-pattern hits are confined to synthetic redaction test fixtures and documentation; no real credential was found.
 
 Workflow run: https://github.com/gagarinveles-cloud/gneuro-delivery/actions/runs/48528349301
 
