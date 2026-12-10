@@ -11,7 +11,10 @@ METRICS_MIGRATION = (
     ROOT.parent / "database-review" / "20261210003100_sample_node_metrics_for_7d.sql"
 ).read_text(encoding="utf-8")
 OWNER_BOOTSTRAP = (
-    ROOT.parent / "database-review" / "BOOTSTRAP-FIRST-OWNER.sql"
+    ROOT.parent / "database-review" / "BOOTSTRAP-FIRST-OWNER-PASSWORD-ONLY.sql"
+).read_text(encoding="utf-8")
+PASSWORD_ONLY_MIGRATION = (
+    ROOT.parent / "database-review" / "20261210010000_password_only_auth.sql"
 ).read_text(encoding="utf-8")
 
 
@@ -50,8 +53,8 @@ class AdminPanelContractTests(unittest.TestCase):
     def test_first_owner_bootstrap_is_guarded(self):
         self.assertIn("v_user_count <> 1", OWNER_BOOTSTRAP)
         self.assertIn("confirmed_at IS NOT NULL", OWNER_BOOTSTRAP)
-        self.assertIn("factor_type = 'totp'", OWNER_BOOTSTRAP)
-        self.assertIn("status = 'verified'", OWNER_BOOTSTRAP)
+        self.assertNotIn("factor_type", OWNER_BOOTSTRAP)
+        self.assertNotIn("totp", OWNER_BOOTSTRAP.lower())
         self.assertIn("role = 'owner'", OWNER_BOOTSTRAP)
         self.assertIn("INSERT INTO public.user_roles", OWNER_BOOTSTRAP)
 
@@ -64,10 +67,19 @@ class AdminPanelContractTests(unittest.TestCase):
         self.assertIn("claims.role === 'anon'", APP)
         self.assertIn("Secret/service_role ключи запрещены", APP)
 
-    def test_mfa_assurance_failure_is_fail_closed(self):
-        self.assertIn("Не удалось проверить MFA", APP)
-        self.assertIn("$('mfaBtn').disabled = true", APP)
-        self.assertIn("$('mfaBtn').dataset.mode = 'blocked'", APP)
+    def test_password_only_login_has_no_mfa_client_flow(self):
+        self.assertNotIn("auth.mfa", APP)
+        self.assertNotIn("aal2", APP.lower())
+        self.assertNotIn('id="mfa"', (ROOT / "static" / "admin-v1" / "index.html").read_text(encoding="utf-8"))
+
+    def test_password_only_database_migration_preserves_authorization(self):
+        self.assertIn("auth.uid() IS NULL", PASSWORD_ONLY_MIGRATION)
+        self.assertIn("gneuro_private.has_role(cat.min_role)", PASSWORD_ONLY_MIGRATION)
+        self.assertIn("fingerprint_mismatch", PASSWORD_ONLY_MIGRATION)
+        self.assertIn("command_not_confirmable", PASSWORD_ONLY_MIGRATION)
+        self.assertIn("write_audit", PASSWORD_ONLY_MIGRATION)
+        self.assertIn("SET search_path TO ''", PASSWORD_ONLY_MIGRATION)
+        self.assertNotIn("mfa_required", PASSWORD_ONLY_MIGRATION)
 
 
 if __name__ == "__main__":

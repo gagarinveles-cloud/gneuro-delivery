@@ -1,7 +1,7 @@
 /* G-NEURO Server Admin v1 — frontend
  * Работает только через публичный anon-ключ + Supabase Auth (RLS + SECURITY DEFINER RPC).
  * Никаких service_role ключей. Все привилегированные действия — через RPC,
- * которые сами проверяют роль и свежесть MFA на стороне БД.
+ * которые сами проверяют аутентификацию и роль на стороне БД.
  */
 (function () {
   'use strict';
@@ -12,7 +12,6 @@
     cfg: null,
     session: null,
     role: null,
-    aal: null,
     view: 'overview',
     nodes: [],
     catalog: [],
@@ -37,7 +36,7 @@
   function show(id) { $(id).classList.remove('hidden'); }
   function hide(id) { $(id).classList.add('hidden'); }
   function showScreen(which) {
-    ['setup', 'login', 'mfa', 'app'].forEach(function (s) {
+    ['setup', 'login', 'app'].forEach(function (s) {
       if (s === which) show(s); else hide(s);
     });
   }
@@ -190,158 +189,14 @@
 
   function afterLogin() {
     sb.auth.getUser().then(function (r) {
+      if (r.error) throw new Error(r.error.message);
       var u = r.data && r.data.user;
       if (!u) { showScreen('login'); return; }
       $('whoEmail').textContent = u.email || u.id;
-      checkMfa();
-    });
-  }
-
-  function checkMfa() {
-    sb.auth.mfa.getAuthenticatorAssuranceLevel().then(function (r) {
-      if (r.error || !r.data ||
-          ['aal1', 'aal2'].indexOf(r.data.currentLevel) === -1 ||
-          ['aal1', 'aal2'].indexOf(r.data.nextLevel) === -1) {
-        state.aal = 'aal1';
-        showScreen('mfa');
-        $('mfaTitle').textContent = 'Не удалось проверить MFA';
-        $('mfaSub').textContent = 'Панель заблокирована до успешной проверки. Обновите страницу и повторите вход.';
-        hide('mfaEnroll');
-        $('mfaBtn').disabled = true;
-        $('mfaBtn').dataset.mode = 'blocked';
-        return;
-      }
-      var cur = r.data.currentLevel;
-      var next = r.data.nextLevel;
-      state.aal = cur;
-      if (next === 'aal2' && cur !== 'aal2') {
-        // есть подтверждённый фактор — нужен код
-        showScreen('mfa');
-        $('mfaTitle').textContent = 'Двухфакторная проверка';
-        $('mfaSub').textContent = 'Введите 6-значный код из приложения-аутентификатора.';
-        hide('mfaEnroll');
-        $('mfaBtn').dataset.mode = 'challenge';
-        $('mfaCode').value = '';
-        $('mfaCode').focus();
-        return;
-      }
-      if (next === 'aal1' && cur === 'aal1') {
-        // факторов нет — предложить включить TOTP
-        showScreen('mfa');
-        $('mfaTitle').textContent = 'Включите двухфакторную защиту';
-        $('mfaSub').textContent = 'Без TOTP привилегированные действия (команды, роли, узлы) будут отклонены базой.';
-        startEnroll();
-        return;
-      }
-      enterApp();
-    });
-  }
-
-  function startEnroll() {
-    show('mfaEnroll');
-    $('mfaBtn').dataset.mode = 'enroll';
-    $('mfaQr').textContent = 'Проверяем существующие факторы…';
-    $('mfaSecret').textContent = '';
-    errBox('mfaErr', '');
-
-    // Use the complete factor list. Friendly names are unique across factor types.
-    // Never delete an existing factor automatically; create a unique TOTP name.
-    sb.auth.mfa.listFactors().then(function (listed) {
-      if (listed.error) throw new Error(listed.error.message);
-      var factors = listed.data && Array.isArray(listed.data.all)
-        ? listed.data.all
-        : (listed.data && Array.isArray(listed.data.totp) ? listed.data.totp : []);
-      var verifiedTotp = factors.filter(function (f) {
-        return f.factor_type === 'totp' && f.status === 'verified';
-      })[0];
-
-      if (verifiedTotp) {
-        state.enrollId = null;
-        hide('mfaEnroll');
-        $('mfaTitle').textContent = 'Двухфакторная проверка';
-        $('mfaSub').textContent = 'Найден подтверждённый TOTP. Введите 6-значный код из приложения-аутентификатора.';
-        $('mfaBtn').dataset.mode = 'challenge';
-        $('mfaCode').value = '';
-        $('mfaCode').focus();
-        return;
-      }
-
-      var usedNames = {};
-      factors.forEach(function (f) {
-        if (f.friendly_name) usedNames[f.friendly_name] = true;
-      });
-      var friendlyName = 'G-NEURO Admin';
-      var suffix = 2;
-      while (usedNames[friendlyName]) {
-        friendlyName = 'G-NEURO Admin TOTP ' + suffix;
-        suffix += 1;
-      }
-
-      $('mfaQr').textContent = 'Создаём новый фактор…';
-      return sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: friendlyName }).then(function (r) {
-        if (r.error) throw new Error(r.error.message);
-        var d = r.data;
-        state.enrollId = d.id;
-        var qr = d.totp && (d.totp.qr_code || d.totp.qr_code_svg);
-        $('mfaSecret').textContent = (d.totp && d.totp.secret) || '—';
-        $('mfaQr').textContent = '';
-        if (typeof qr === 'string' && qr.trim()) {
-          var rawQr = qr.trim();
-          var qrSrc = null;
-          if (/^(?:<\?xml[\s\S]*?\s*)?<svg[\s>]/i.test(rawQr)) {
-            qrSrc = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(rawQr);
-          } else if (/^data:image\/(?:svg\+xml|png)(?:;[^,]*)?,/i.test(rawQr)) {
-            qrSrc = rawQr;
-          }
-          if (qrSrc) {
-            var img = document.createElement('img');
-            img.alt = 'QR для настройки TOTP';
-            img.onerror = function () {
-              $('mfaQr').textContent = 'QR не удалось отобразить. Используйте секрет ниже для ручной настройки.';
-            };
-            img.src = qrSrc;
-            $('mfaQr').appendChild(img);
-          } else {
-            $('mfaQr').textContent = 'QR получен в неизвестном формате. Используйте секрет ниже для ручной настройки.';
-          }
-        } else {
-          $('mfaQr').textContent = 'QR не получен. Используйте секрет ниже для ручной настройки.';
-        }
-        $('mfaCode').value = '';
-        $('mfaCode').focus();
-      });
-    }).catch(function (e) {
-      $('mfaQr').textContent = '';
-      errBox('mfaErr', 'Не удалось подготовить TOTP: ' + (e.message || String(e)));
-    });
-  }
-
-  function submitMfa() {
-    var code = ($('mfaCode').value || '').trim();
-    errBox('mfaErr', '');
-    if (!/^\d{6}$/.test(code)) { errBox('mfaErr', 'Код должен состоять из 6 цифр.'); return; }
-    var mode = $('mfaBtn').dataset.mode;
-    $('mfaBtn').disabled = true;
-
-    var p;
-    if (mode === 'enroll') {
-      p = sb.auth.mfa.challengeAndVerify({ factorId: state.enrollId, code: code });
-    } else {
-      p = sb.auth.mfa.listFactors().then(function (r) {
-        if (r.error) throw new Error(r.error.message);
-        var totp = (r.data.totp || []).filter(function (f) { return f.status === 'verified'; })[0];
-        if (!totp) throw new Error('Подтверждённый TOTP-фактор не найден.');
-        return sb.auth.mfa.challengeAndVerify({ factorId: totp.id, code: code });
-      });
-    }
-    Promise.resolve(p).then(function (r) {
-      $('mfaBtn').disabled = false;
-      if (r && r.error) { errBox('mfaErr', r.error.message); return; }
-      toast('Двухфакторная проверка пройдена', 'good');
       enterApp();
     }).catch(function (e) {
-      $('mfaBtn').disabled = false;
-      errBox('mfaErr', e.message || String(e));
+      errBox('loginErr', e.message || String(e));
+      showScreen('login');
     });
   }
 
@@ -359,16 +214,9 @@
     }).catch(function () {
       state.role = null;
     }).then(function () {
-      return sb.auth.mfa.getAuthenticatorAssuranceLevel().then(function (r) {
-        state.aal = (r.data && r.data.currentLevel) || 'aal1';
-      }).catch(function () { state.aal = 'aal1'; });
-    }).then(function () {
       var rb = $('roleBadge');
       rb.textContent = state.role || 'нет роли';
       rb.className = 'badge ' + (state.role || '');
-      var mb = $('mfaBadge');
-      mb.textContent = state.aal === 'aal2' ? 'MFA' : 'без MFA';
-      mb.className = 'badge ' + (state.aal === 'aal2' ? 'aal2' : 'aal1');
     });
   }
 
@@ -473,7 +321,7 @@
     }
 
     var counts = { nodes: '—', commands: '—', messages: '—', audit: '—' };
-    g.appendChild(statCard('Роль', state.role || 'нет', 'MFA: ' + (state.aal === 'aal2' ? 'пройдена' : 'не пройдена')));
+    g.appendChild(statCard('Роль', state.role || 'нет', 'Авторизация: email + пароль'));
     var cNodes = statCard('Узлы', '…', 'зарегистрировано');
     var cCmds = statCard('Команды', '…', 'всего');
     var cMsgs = statCard('Сообщения', '…', 'канал агентов');
@@ -482,7 +330,7 @@
     var info = el('div', 'card');
     info.appendChild(el('h3', null, 'Проект'));
     var kv = el('div');
-    [['URL', state.cfg.url], ['Роль', state.role || '—'], ['AAL', state.aal || '—']].forEach(function (p) {
+    [['URL', state.cfg.url], ['Роль', state.role || '—'], ['Вход', 'email + пароль']].forEach(function (p) {
       var r = el('div', 'kv');
       r.appendChild(el('span', null, p[0]));
       r.appendChild(el('span', null, p[1]));
@@ -544,7 +392,7 @@
       btn.style.width = 'auto'; btn.style.marginTop = '0';
       row.appendChild(f1); row.appendChild(f2); row.appendChild(btn);
       reg.appendChild(row);
-      reg.appendChild(el('p', 'hint', 'Требуется свежая MFA (aal2, подтверждение < 5 мин). Идентичность агента узла должна быть отдельной — не совпадать с ролью или access agent.'));
+      reg.appendChild(el('p', 'hint', 'Требуется активная сессия владельца. Идентичность агента узла должна быть отдельной — не совпадать с ролью или access agent.'));
       c.appendChild(reg);
 
       btn.onclick = function () {
@@ -619,7 +467,7 @@
     var send = el('button', 'btn primary', 'Отправить');
     send.style.width = 'auto';
     form.appendChild(send);
-    form.appendChild(el('p', 'hint', 'Команды с политикой admin_mfa / owner_mfa требуют подтверждения с свежей MFA. Отправка создаёт запись в очереди узла.'));
+    form.appendChild(el('p', 'hint', 'Команды повышенного риска требуют соответствующую роль и отдельное подтверждение. Отправка создаёт запись в очереди узла.'));
     c.appendChild(form);
 
     var recent = el('div', 'card');
@@ -1185,11 +1033,6 @@
       if (e.key === 'Enter') $('loginBtn').click();
     });
 
-    $('mfaBtn').onclick = submitMfa;
-    $('mfaCode').addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') submitMfa();
-    });
-    $('mfaOut').onclick = logout;
     $('logout').onclick = logout;
     $('refresh').onclick = function () { loadRole().then(render); };
 
