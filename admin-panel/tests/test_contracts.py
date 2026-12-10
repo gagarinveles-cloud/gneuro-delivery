@@ -10,6 +10,9 @@ NODES_MIGRATION = (
 METRICS_MIGRATION = (
     ROOT.parent / "database-review" / "20261210003100_sample_node_metrics_for_7d.sql"
 ).read_text(encoding="utf-8")
+OWNER_BOOTSTRAP = (
+    ROOT.parent / "database-review" / "BOOTSTRAP-FIRST-OWNER.sql"
+).read_text(encoding="utf-8")
 
 
 class AdminPanelContractTests(unittest.TestCase):
@@ -43,6 +46,14 @@ class AdminPanelContractTests(unittest.TestCase):
         self.assertIn("row_number()", METRICS_MIGRATION)
         self.assertIn("1440", METRICS_MIGRATION)
         self.assertIn("gneuro_private.has_role('viewer')", METRICS_MIGRATION)
+
+    def test_first_owner_bootstrap_is_guarded(self):
+        self.assertIn("v_user_count <> 1", OWNER_BOOTSTRAP)
+        self.assertIn("confirmed_at IS NOT NULL", OWNER_BOOTSTRAP)
+        self.assertIn("factor_type = 'totp'", OWNER_BOOTSTRAP)
+        self.assertIn("status = 'verified'", OWNER_BOOTSTRAP)
+        self.assertIn("role = 'owner'", OWNER_BOOTSTRAP)
+        self.assertIn("INSERT INTO public.user_roles", OWNER_BOOTSTRAP)
 
     def test_setup_defaults_to_production_project(self):
         self.assertIn("ngqrbtmlqjoffnvgstcq", APP)
