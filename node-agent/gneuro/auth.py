@@ -153,33 +153,3 @@ class Auth(object):
         self.save()
         return self.session
 
-    def elevate_mfa(self):
-        """Поднимает сессию до aal2 кодом TOTP. Нужен только если у узла включена MFA."""
-        if not self.cfg.totp_secret:
-            raise AuthError("mfa_not_configured")
-        from . import totp as totp_mod
-
-        token = self.ensure().access_token
-        factors = self._open(
-            self.base + "/factors",
-            {},
-            {"apikey": self.cfg.anon_key, "Authorization": "Bearer " + token},
-        )
-        items = factors if isinstance(factors, list) else factors.get("all") or []
-        verified = [f for f in items if f.get("status") == "verified"]
-        if not verified:
-            raise AuthError("no_verified_mfa_factor")
-        factor_id = verified[0]["id"]
-        headers = {"apikey": self.cfg.anon_key, "Authorization": "Bearer " + token}
-        challenge = self._open(
-            self.base + "/factors/%s/challenge" % factor_id, {}, headers
-        )
-        code = totp_mod.totp(self.cfg.totp_secret)
-        payload = self._open(
-            self.base + "/factors/%s/verify" % factor_id,
-            {"challenge_id": challenge.get("id"), "code": code},
-            headers,
-        )
-        self.session = _parse(payload, aal="aal2")
-        self.save()
-        return self.session
