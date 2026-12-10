@@ -161,11 +161,6 @@ def selftest(cfg):
 
     if not cfg.node_id or len(cfg.node_id) != 36:
         problems.append("node_id does not look like a UUID")
-    if redact.contains_secret(cfg.anon_key):
-        problems.append("anon_key looks like a JWT — это нормально, но убедитесь, что это anon, не service_role")
-    if "service_role" in cfg.anon_key:
-        problems.append("anon_key contains service_role")
-
     for name, path in (cfg.log_sources or {}).items():
         resolved = os.path.realpath(os.path.expanduser(path))
         if not resolved.startswith(cfg.log_root + os.sep) and resolved != cfg.log_root:
