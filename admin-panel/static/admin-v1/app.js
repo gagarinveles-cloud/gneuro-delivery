@@ -384,9 +384,9 @@
 
     Promise.all([
       q('nodes').catch(function () { return []; }),
-      q('commands', function (b) { return b.order('created_at', { ascending: false }).limit(200); }).catch(function () { return []; }),
-      q('agent_messages').catch(function () { return []; }),
-      q('audit_log').catch(function () { return []; })
+      rpc('get_recent_commands', { p_limit: 200 }).catch(function () { return []; }),
+      rpc('get_agent_messages', { p_thread_key: 'orchestrator-admin-panel', p_limit: 100 }).catch(function () { return []; }),
+      Promise.resolve([])
     ]).then(function (r) {
       cNodes.querySelector('.stat').firstChild.nodeValue = String(r[0].length);
       cCmds.querySelector('.stat').firstChild.nodeValue = String(r[1].length);
@@ -576,7 +576,7 @@
   };
 
   function loadRecentCommands(box) {
-    q('commands', function (b) { return b.order('created_at', { ascending: false }).limit(50); }).then(function (rows) {
+    rpc('get_recent_commands', { p_limit: 50 }).then(function (rows) {
       box.innerHTML = '';
       if (!rows.length) { box.appendChild(el('div', 'empty', 'Команд нет.')); return; }
       var t = el('table');
