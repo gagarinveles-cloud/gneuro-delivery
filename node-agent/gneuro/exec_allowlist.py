@@ -34,7 +34,7 @@ def _resolve_log_path(service, cfg):
 
 def _tail(path, lines, max_bytes):
     """Читает хвост файла без subprocess: фиксированный объём, без shell."""
-    cap = max(4096, min(int(max_bytes), 131072))
+    cap = max(4096, min(int(max_bytes), 48 * 1024))
     size = os.path.getsize(path)
     with open(path, "rb") as handle:
         if size > cap:
