@@ -83,6 +83,20 @@
   function saveCfg(c) { localStorage.setItem(CFG_KEY, JSON.stringify(c)); }
   function clearCfg() { localStorage.removeItem(CFG_KEY); }
 
+  function isPublicAnonKey(key) {
+    if (/^sb_publishable_[A-Za-z0-9_-]{20,}$/.test(key)) return true;
+    var parts = key.split('.');
+    if (parts.length !== 3 || !/^eyJ/.test(parts[0])) return false;
+    try {
+      var payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      while (payload.length % 4) payload += '=';
+      var claims = JSON.parse(atob(payload));
+      return claims && claims.role === 'anon';
+    } catch (e) {
+      return false;
+    }
+  }
+
   function initClient(cfg) {
     if (!window.supabase || !window.supabase.createClient) {
       throw new Error('Библиотека supabase-js не загрузилась. Проверьте доступ к CDN.');
@@ -189,8 +203,18 @@
       state.enrollId = d.id;
       var qr = d.totp && (d.totp.qr_code || d.totp.qr_code_svg);
       if (qr) {
-        if (qr.indexOf('<svg') === 0) $('mfaQr').innerHTML = qr;
-        else $('mfaQr').innerHTML = '<img alt="QR" src="' + esc(qr) + '">';
+        var img = document.createElement('img');
+        img.alt = 'QR для настройки TOTP';
+        if (qr.indexOf('<svg') === 0) {
+          img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(qr);
+        } else if (/^data:image\/(svg\+xml|png);base64,/.test(qr)) {
+          img.src = qr;
+        } else {
+          errBox('mfaErr', 'Сервер вернул QR в неподдерживаемом формате.');
+          return;
+        }
+        $('mfaQr').textContent = '';
+        $('mfaQr').appendChild(img);
       }
       $('mfaSecret').textContent = (d.totp && d.totp.secret) || '—';
       $('mfaCode').value = '';
@@ -583,6 +607,7 @@
     rpc('get_command_confirmation', { p_command_id: id }).then(function (d) {
       var ok = window.confirm(
         'Подтвердить команду?\n\n' + d.command + '\nУзел: ' + d.node_id +
+        '\nАргументы: ' + JSON.stringify(d.args || {}) +
         '\nПолитика: ' + d.confirmation_policy +
         '\nFingerprint: ' + d.fingerprint.slice(0, 16) + '…'
       );
@@ -937,8 +962,8 @@
         return;
       }
       if (key.length < 40) { errBox('setupErr', 'Ключ выглядит слишком коротким.'); return; }
-      if (key.indexOf('service_role') !== -1) {
-        errBox('setupErr', 'Это service_role ключ. Он обходит RLS — использовать нельзя. Возьмите anon public.');
+      if (!isPublicAnonKey(key)) {
+        errBox('setupErr', 'Разрешён только Supabase publishable key или legacy anon JWT. Secret/service_role ключи запрещены.');
         return;
       }
       state.cfg = { url: url, key: key };
