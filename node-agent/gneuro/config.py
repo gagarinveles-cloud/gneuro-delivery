@@ -38,7 +38,6 @@ class Config(object):
         self.email = data["email"].strip()
         self.password = data["password"]
         self.node_id = data["node_id"].strip()
-        self.totp_secret = (data.get("totp_secret") or "").strip() or None
 
         self.poll_interval_seconds = int(data.get("poll_interval_seconds", 3))
         self.max_backoff_seconds = int(data.get("max_backoff_seconds", 120))
