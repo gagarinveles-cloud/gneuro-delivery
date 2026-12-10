@@ -118,3 +118,25 @@ Production currently has **0 Auth users, 0 user_roles, 0 nodes, and 0 access_age
 The Test project is not current with Production (missing migrations 021 and 022) and already contains one user role; do not use it as a drop-in integration target without a deliberate, separately reviewed synchronization plan.
 
 No deployment has been performed. Tablet and production remain unchanged.
+
+
+## Additional security review — privileged-role MFA (2026-12-10)
+
+A read-only review of Production RPC definitions, RLS policies and table grants found a policy gap:
+
+- The database helper `gneuro_private.current_role()` returned an active `owner` or `admin` role even when the session JWT was only `aal1`.
+- Several privileged read paths rely on that role helper (including audit, command status/output, node telemetry and role-related RLS). Some sensitive mutations separately require recent MFA, but that does not protect every privileged read.
+- The Admin Panel also previously opened the application when `getAuthenticatorAssuranceLevel()` returned an error. This was a fail-open UI path.
+
+Changes made on this hardening branch only:
+
+- Admin Panel now fails closed if the MFA assurance check errors or returns missing/unrecognized levels. It does not enter the application and asks the user to reload and retry.
+- Added candidate SQL patch `database-review/20261210002410_require_aal2_for_privileged_roles.sql`. It changes the central role helper so `admin` and `owner` are effective only at `aal2`; `viewer` and the separate access-agent path remain unchanged.
+- The SQL is a review candidate only. It has NOT been applied to Production or Test. Do not apply until validated with distinct viewer, admin and owner sessions.
+- Sensitive operations continue to use the existing recent-MFA check (five-minute window).
+
+Supabase MFA documentation confirms that `aal2` represents an additional verified factor and that the most recent authentication method is the first entry in the JWT `amr` array. The existing recent-MFA parser's use of `amr[0]` is consistent with that documented ordering. Changelog review found no relevant breaking change for this SQL/JWT logic.
+
+Production remained read-only during this review. No Auth users, roles, nodes, agents, migrations, policies or device settings were changed.
+
+**Verification still pending:** run the branch CI after these new commits, then review the resulting UI build and the candidate SQL separately. Static inspection is not a substitute for authenticated integration tests.
