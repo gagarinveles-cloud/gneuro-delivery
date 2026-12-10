@@ -23,7 +23,7 @@ BEGIN
   END IF;
 
   RETURN QUERY
-  SELECT n.id, n.name, n.agent_user_id, n.enabled, n.created_at, n.last_seen_at
+  SELECT n.id, n.name, CASE WHEN gneuro_private.has_role('owner') THEN n.agent_user_id ELSE NULL::uuid END, n.enabled, n.created_at, n.last_seen_at
   FROM public.nodes AS n
   ORDER BY n.created_at DESC, n.id;
 END
