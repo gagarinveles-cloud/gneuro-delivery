@@ -21,6 +21,15 @@ jobs:
       - name: Unit tests
         working-directory: node-agent
         run: python -m unittest discover -s tests -v
+      - name: Build deployment archive
+        run: zip -qr gneuro-node-agent-v1.1.zip node-agent -x "*/__pycache__/*" "*/.DS_Store"
+      - name: Upload deployment archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: gneuro-node-agent-v1.1
+          path: gneuro-node-agent-v1.1.zip
+          if-no-files-found: error
+          retention-days: 30
   admin-panel:
     runs-on: ubuntu-latest
     steps:
