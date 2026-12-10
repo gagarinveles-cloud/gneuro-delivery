@@ -22,14 +22,22 @@ Static browser panel for the GP-neuro Android/Termux node administration MVP.
 - The package does not change the existing API, tmux session, Termux:Boot launcher, firewall, VPN or network exposure.
 - Static files alone do not make a local-only API reachable from the Internet. Remote access must be provided by a separately reviewed HTTPS reverse proxy or other approved access layer.
 
-## Database prerequisites
+## Database state (checked 2026-12-11)
 
-Production currently has migrations 000–022. Candidate migrations are in ../database-review and have NOT been applied to Production:
-1. 20261210003000_add_get_nodes_rpc.sql — required because authenticated has no direct SELECT privilege on public.nodes.
-2. 20261210003100_sample_node_metrics_for_7d.sql — required for a real seven-day chart rather than the previous 1,440-row/24-hour truncation.
-3. 20261210010000_password_only_auth.sql — removes AAL2/recent-MFA gates while retaining authentication, role checks, RLS, command fingerprints/expiry, and audit.
+The Production project has migrations 000–022 and password-only authentication migration 10000. During the authenticated browser audit, three defects were identified and fixed in Production and TEST:
 
-The numeric migration versions require applying feature migrations 030/031 before password-only migration 10000. Test all three against the exact target schema before Production. The UI will not fully work against the current Production schema until get_nodes() is installed.
+1. `get_nodes()` was missing. The role-checked RPC is now installed.
+2. `get_node_metrics()` used a 1,440-row limit that truncated a seven-day view to roughly 24 hours at a one-minute cadence. The function now samples evenly across the requested window, capped at 1,440 points. Its existing default arguments are preserved.
+3. `get_access_agents()` returned `auth.users.email` as varchar where its declared table result requires text. The function now explicitly casts the email to text.
+
+The password-only migration also left a table constraint that accepted only `aal2`, while the updated confirmation RPC records the actual assurance level. A follow-up migration now permits both `aal1` and `aal2`; it does not fabricate MFA assurance.
+
+The Admin Panel was reloaded and verified through an authenticated browser session:
+- Nodes: RPC loads; no node is registered yet.
+- Telemetry: RPC loads; no node is registered yet.
+- Roles and access: owner role and access-agent list load without errors.
+- Command catalog: all five catalog entries load; only `logs_tail` is enabled.
+- Logs: interface loads; requesting logs requires a registered node.
 
 ## First Owner bootstrap
 
@@ -37,10 +45,9 @@ There is no public self-service first-Owner RPC by design. Follow ../database-re
 - disable public Auth registration;
 - create exactly one confirmed Auth user;
 - sign in using email + password;
-- after applying the password-only database migration, run ../database-review/BOOTSTRAP-FIRST-OWNER-PASSWORD-ONLY.sql once in the Production SQL Editor;
-- sign out and back in.
+- run ../database-review/BOOTSTRAP-FIRST-OWNER-PASSWORD-ONLY.sql only if the Owner role has not already been bootstrapped.
 
-The password-only bootstrap script is guarded and has NOT been executed. Existing TOTP factors are not deleted automatically.
+The production Owner role is already present and was verified in the Admin Panel. Do not rerun the bootstrap script. Existing TOTP factors are not deleted automatically.
 
 ## Install on the existing Termux server
 
@@ -63,4 +70,5 @@ The probe checks /health and /admin-v1/. If /admin-v1/ returns 404, do not apply
 
 - GitHub Actions workflow: GP-neuro hardening checks.
 - CI checks JavaScript syntax, static database-access contract tests, probe/installer syntax, Node Agent compile and 40 unit tests.
-- This is not a browser E2E test or an authenticated node round-trip.
+- Browser audit was read-only; no node registration, command submission, role mutation or agent message was performed.
+- An authenticated node-agent round-trip remains pending until the separate Android agent identity is confirmed and the node is registered.
