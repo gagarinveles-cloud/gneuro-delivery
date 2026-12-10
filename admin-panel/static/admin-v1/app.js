@@ -240,45 +240,73 @@
   function startEnroll() {
     show('mfaEnroll');
     $('mfaBtn').dataset.mode = 'enroll';
-    $('mfaQr').innerHTML = '<span class="muted">Готовим QR…</span>';
+    $('mfaQr').textContent = 'Проверяем существующие факторы…';
     $('mfaSecret').textContent = '';
-    sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'G-NEURO Admin' }).then(function (r) {
-      if (r.error) {
-        $('mfaQr').innerHTML = '';
-        errBox('mfaErr', 'Не удалось начать регистрацию TOTP: ' + r.error.message);
-        return;
+    errBox('mfaErr', '');
+
+    // Recover from an interrupted enrollment: remove only the unverified
+    // TOTP factor created by this panel. Never remove verified factors.
+    sb.auth.mfa.listFactors().then(function (listed) {
+      if (listed.error) throw new Error(listed.error.message);
+      var factors = listed.data && listed.data.totp ? listed.data.totp : [];
+      var verified = factors.filter(function (f) { return f.status === 'verified'; })[0];
+      if (verified) {
+        state.enrollId = null;
+        hide('mfaEnroll');
+        $('mfaTitle').textContent = 'Двухфакторная проверка';
+        $('mfaSub').textContent = 'Найден подтверждённый TOTP. Введите 6-значный код из приложения-аутентификатора.';
+        $('mfaBtn').dataset.mode = 'challenge';
+        $('mfaCode').value = '';
+        $('mfaCode').focus();
+        return null;
       }
-      var d = r.data;
-      state.enrollId = d.id;
-      var qr = d.totp && (d.totp.qr_code || d.totp.qr_code_svg);
-      // Keep manual enrollment available even when the QR format is unfamiliar.
-      $('mfaSecret').textContent = (d.totp && d.totp.secret) || '—';
-      $('mfaQr').textContent = '';
-      if (typeof qr === 'string' && qr.trim()) {
-        var rawQr = qr.trim();
-        var qrSrc = null;
-        // Supabase may return raw SVG, an SVG data URI, or a base64 image data URI.
-        if (/^(?:<\?xml[\s\S]*?\s*)?<svg[\s>]/i.test(rawQr)) {
-          qrSrc = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(rawQr);
-        } else if (/^data:image\/(?:svg\+xml|png)(?:;[^,]*)?,/i.test(rawQr)) {
-          qrSrc = rawQr;
-        }
-        if (qrSrc) {
-          var img = document.createElement('img');
-          img.alt = 'QR для настройки TOTP';
-          img.onerror = function () {
-            $('mfaQr').textContent = 'QR не удалось отобразить. Используйте секрет ниже для ручной настройки.';
-          };
-          img.src = qrSrc;
-          $('mfaQr').appendChild(img);
+      var stale = factors.filter(function (f) {
+        return f.status !== 'verified' && f.friendly_name === 'G-NEURO Admin';
+      });
+      return stale.reduce(function (chain, factor) {
+        return chain.then(function () {
+          return sb.auth.mfa.unenroll({ factorId: factor.id }).then(function (removed) {
+            if (removed.error) throw new Error(removed.error.message);
+          });
+        });
+      }, Promise.resolve()).then(function () { return true; });
+    }).then(function (shouldEnroll) {
+      if (!shouldEnroll) return;
+      return sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'G-NEURO Admin' }).then(function (r) {
+        if (r.error) throw new Error(r.error.message);
+        var d = r.data;
+        state.enrollId = d.id;
+        var qr = d.totp && (d.totp.qr_code || d.totp.qr_code_svg);
+        $('mfaSecret').textContent = (d.totp && d.totp.secret) || '—';
+        $('mfaQr').textContent = '';
+        if (typeof qr === 'string' && qr.trim()) {
+          var rawQr = qr.trim();
+          var qrSrc = null;
+          if (/^(?:<\\?xml[\\s\\S]*?\\s*)?<svg[\\s>]/i.test(rawQr)) {
+            qrSrc = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(rawQr);
+          } else if (/^data:image\\/(?:svg\\+xml|png)(?:;[^,]*)?,/i.test(rawQr)) {
+            qrSrc = rawQr;
+          }
+          if (qrSrc) {
+            var img = document.createElement('img');
+            img.alt = 'QR для настройки TOTP';
+            img.onerror = function () {
+              $('mfaQr').textContent = 'QR не удалось отобразить. Используйте секрет ниже для ручной настройки.';
+            };
+            img.src = qrSrc;
+            $('mfaQr').appendChild(img);
+          } else {
+            $('mfaQr').textContent = 'QR получен в неизвестном формате. Используйте секрет ниже для ручной настройки.';
+          }
         } else {
-          $('mfaQr').textContent = 'QR получен в неизвестном формате. Используйте секрет ниже для ручной настройки.';
+          $('mfaQr').textContent = 'QR не получен. Используйте секрет ниже для ручной настройки.';
         }
-      } else {
-        $('mfaQr').textContent = 'QR не получен. Используйте секрет ниже для ручной настройки.';
-      }
-      $('mfaCode').value = '';
-      $('mfaCode').focus();
+        $('mfaCode').value = '';
+        $('mfaCode').focus();
+      });
+    }).catch(function (e) {
+      $('mfaQr').textContent = '';
+      errBox('mfaErr', 'Не удалось подготовить TOTP: ' + (e.message || String(e)));
     });
   }
 
