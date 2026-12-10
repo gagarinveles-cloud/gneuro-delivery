@@ -255,6 +255,11 @@ class TestApi(unittest.TestCase):
         self.assertIn("p_services", payload)
         self.assertNotIn("p_payload", payload)
 
+    def test_report_metrics_filters_payload(self):
+        client = api_mod.Api(self.cfg, FakeAuth(), self._opener(None))
+        client.report_metrics({"cpu_percent": 12.5, "uptime_seconds": 99, "reported_at": "now"})
+        self.assertEqual(self.calls[0][1], {"p_payload": {"cpu_percent": 12.5}})
+
     def test_finish_command_arg_names(self):
         client = api_mod.Api(self.cfg, FakeAuth(), self._opener(None))
         client.finish_command(
