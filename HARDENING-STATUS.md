@@ -16,7 +16,7 @@ Node Agent source was extracted from all readable archive entries. The corrupted
 
 ## Extracted source layout
 
-- `node-agent/`: 18 files, including Python modules, installer, security notes and tests.
+- `node-agent/`: 19 files, including Python modules, installer, security notes and tests.
 - `admin-panel/`: 6 files, including static HTML/JS/CSS, installer and probes.
 - Original ZIP files are retained unchanged for provenance; the Node Agent ZIP must not be used for deployment while its README CRC defect remains.
 
@@ -29,7 +29,7 @@ Node Agent source was extracted from all readable archive entries. The corrupted
 - Installer sets the config directory to 0700 and config file to 0600 when creating it.
 - Supabase `sb_secret_` values are redacted.
 - Poll interval default changed from 10 to 3 seconds.
-- Historical metrics RPC wrapper added using the verified `report_metrics(p_payload jsonb)` contract. Metrics snapshots are sent no more often than once per 60 seconds; node-live telemetry remains in the regular heartbeat.
+- Historical metrics RPC wrapper added using the verified `report_metrics(p_payload jsonb)` contract. Metrics snapshots are sent no more often than once per 60 seconds; the expected database rate-limit response is treated as a deferred snapshot, not a node heartbeat failure. Node-live telemetry remains in the regular heartbeat.
 - Log tail output capped at 48 KiB, below the database's 64 KiB JSON result limit.
 - Raw exception tracebacks removed from agent logs; only sanitized exception class is logged.
 - `once` returns nonzero if heartbeat or command polling fails.
