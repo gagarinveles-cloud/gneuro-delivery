@@ -156,3 +156,7 @@ pre.out{
   .content,.topbar{padding-left:16px;padding-right:16px}
   .banner{margin-left:16px;margin-right:16px}
 }
+
+.metric-chart{margin-top:8px;color:var(--acc2)}
+.metric-chart svg{display:block;width:100%;height:72px;overflow:visible}
+.metric-chart .kv{font-size:12px}
