@@ -48,7 +48,7 @@ jobs:
       - name: Check Admin Panel installer shell syntax
         run: bash -n admin-panel/install.sh
       - name: Build Admin Panel deployment archive
-        run: zip -qr gneuro-admin-panel-v1.1.zip admin-panel -x "*/__pycache__/*" "*/.DS_Store"
+        run: zip -qr gneuro-admin-panel-v1.1.zip admin-panel -x "admin-panel/tests/*" "*/__pycache__/*" "*/.DS_Store"
       - name: Upload Admin Panel deployment archive
         uses: actions/upload-artifact@v4
         with:
