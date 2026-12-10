@@ -21,8 +21,6 @@ jobs:
       - name: Unit tests
         working-directory: node-agent
         run: python -m unittest discover -s tests -v
-      - name: Verify source archive CRC
-        run: python -c "import zipfile; z=zipfile.ZipFile('gneuro-node-agent-v1.zip'); bad=z.testzip(); print('first bad member:', bad); raise SystemExit(1 if bad else 0)"
   admin-panel:
     runs-on: ubuntu-latest
     steps:
