@@ -244,13 +244,18 @@
     $('mfaSecret').textContent = '';
     errBox('mfaErr', '');
 
-    // Recover from an interrupted enrollment: remove only the unverified
-    // TOTP factor created by this panel. Never remove verified factors.
+    // Use the complete factor list. Friendly names are unique across factor types.
+    // Never delete an existing factor automatically; create a unique TOTP name.
     sb.auth.mfa.listFactors().then(function (listed) {
       if (listed.error) throw new Error(listed.error.message);
-      var factors = listed.data && listed.data.totp ? listed.data.totp : [];
-      var verified = factors.filter(function (f) { return f.status === 'verified'; })[0];
-      if (verified) {
+      var factors = listed.data && Array.isArray(listed.data.all)
+        ? listed.data.all
+        : (listed.data && Array.isArray(listed.data.totp) ? listed.data.totp : []);
+      var verifiedTotp = factors.filter(function (f) {
+        return f.factor_type === 'totp' && f.status === 'verified';
+      })[0];
+
+      if (verifiedTotp) {
         state.enrollId = null;
         hide('mfaEnroll');
         $('mfaTitle').textContent = 'Двухфакторная проверка';
@@ -258,21 +263,22 @@
         $('mfaBtn').dataset.mode = 'challenge';
         $('mfaCode').value = '';
         $('mfaCode').focus();
-        return null;
+        return;
       }
-      var stale = factors.filter(function (f) {
-        return f.status !== 'verified' && f.friendly_name === 'G-NEURO Admin';
+
+      var usedNames = {};
+      factors.forEach(function (f) {
+        if (f.friendly_name) usedNames[f.friendly_name] = true;
       });
-      return stale.reduce(function (chain, factor) {
-        return chain.then(function () {
-          return sb.auth.mfa.unenroll({ factorId: factor.id }).then(function (removed) {
-            if (removed.error) throw new Error(removed.error.message);
-          });
-        });
-      }, Promise.resolve()).then(function () { return true; });
-    }).then(function (shouldEnroll) {
-      if (!shouldEnroll) return;
-      return sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'G-NEURO Admin' }).then(function (r) {
+      var friendlyName = 'G-NEURO Admin';
+      var suffix = 2;
+      while (usedNames[friendlyName]) {
+        friendlyName = 'G-NEURO Admin TOTP ' + suffix;
+        suffix += 1;
+      }
+
+      $('mfaQr').textContent = 'Создаём новый фактор…';
+      return sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: friendlyName }).then(function (r) {
         if (r.error) throw new Error(r.error.message);
         var d = r.data;
         state.enrollId = d.id;
