@@ -161,7 +161,18 @@
 
   function checkMfa() {
     sb.auth.mfa.getAuthenticatorAssuranceLevel().then(function (r) {
-      if (r.error) { enterApp(); return; }
+      if (r.error || !r.data ||
+          ['aal1', 'aal2'].indexOf(r.data.currentLevel) === -1 ||
+          ['aal1', 'aal2'].indexOf(r.data.nextLevel) === -1) {
+        state.aal = 'aal1';
+        showScreen('mfa');
+        $('mfaTitle').textContent = 'Не удалось проверить MFA';
+        $('mfaSub').textContent = 'Панель заблокирована до успешной проверки. Обновите страницу и повторите вход.';
+        hide('mfaEnroll');
+        $('mfaBtn').disabled = true;
+        $('mfaBtn').dataset.mode = 'blocked';
+        return;
+      }
       var cur = r.data.currentLevel;
       var next = r.data.nextLevel;
       state.aal = cur;
