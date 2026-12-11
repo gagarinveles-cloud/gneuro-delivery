@@ -19,6 +19,12 @@ OWNER_BOOTSTRAP = (
 PASSWORD_ONLY_MIGRATION = (
     ROOT.parent / "database-review" / "20261210010000_password_only_auth.sql"
 ).read_text(encoding="utf-8")
+MFA_MIGRATION = (
+    ROOT.parent / "database-review" / "20261211055506_enforce_recent_totp_mfa.sql"
+).read_text(encoding="utf-8")
+ROLE_GATE_MIGRATION = (
+    ROOT.parent / "database-review" / "20261211060000_require_aal2_for_privileged_role_reads.sql"
+).read_text(encoding="utf-8")
 
 
 class AdminPanelContractTests(unittest.TestCase):
@@ -87,6 +93,15 @@ class AdminPanelContractTests(unittest.TestCase):
         self.assertIn("currentLevel !== 'aal2'", APP)
         self.assertIn("state.role === 'owner' || state.role === 'admin'", APP)
         self.assertIn("Доступ закрыт", APP)
+
+    def test_recent_totp_and_aal2_role_gates_are_present(self):
+        self.assertIn("auth.jwt()->>'aal'", MFA_MIGRATION)
+        self.assertIn("v_now_epoch - 300", MFA_MIGRATION)
+        self.assertIn("method->>'method' = 'totp'", MFA_MIGRATION)
+        self.assertIn("PERFORM gneuro_private.require_recent_mfa()", MFA_MIGRATION)
+        self.assertIn("COALESCE(auth.jwt()->>'aal','aal1') = 'aal2'", ROLE_GATE_MIGRATION)
+        self.assertIn("'mfa_required'", ROLE_GATE_MIGRATION)
+        self.assertIn("auth.mfa.verify(", APP)
 
     def test_password_only_database_migration_preserves_authorization(self):
         self.assertIn("auth.uid() IS NULL", PASSWORD_ONLY_MIGRATION)
