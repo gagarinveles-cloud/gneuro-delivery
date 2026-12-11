@@ -78,6 +78,7 @@ The probe checks /health and /admin-v1/. If /admin-v1/ returns 404, do not apply
 
 - OWNER and ADMIN users are required by the panel to complete Supabase TOTP enrollment or challenge before privileged views become available.
 - The panel verifies the resulting session assurance level is AAL2 and fails closed on errors.
+- The database central role predicate returns `owner`/`admin` only for AAL2 sessions. `get_my_role()` exposes only the caller's own role plus `mfa_required` so the UI can start the TOTP flow without granting privileged data access.
 - Database `gneuro_private.require_recent_mfa()` now requires AAL2 plus a TOTP `amr` timestamp no older than 5 minutes (and no more than 30 seconds in the future).
 - `confirm_command()` enforces the recent-MFA helper for `admin_mfa` and `owner_mfa` confirmation policies.
 - The migration was applied to TEST first and then Production. Existing TOTP factor for the Owner was unverified at audit time; it must be completed through the panel before owner/admin mutations or command confirmations can succeed.
