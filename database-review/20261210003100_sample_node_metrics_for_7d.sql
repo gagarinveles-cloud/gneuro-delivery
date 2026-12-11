@@ -1,13 +1,12 @@
 -- GP-neuro Admin Panel: bounded time-series sampling for 1h/24h/7d charts.
--- Candidate only. NOT APPLIED to Production or Test.
--- The old 1,440-row hard limit returned only the most recent 24h for a 7d
--- request at the agent's 60-second metrics cadence. This samples evenly
--- across the requested window while preserving the 1,440-point response cap.
+-- Applied to the Production and TEST Supabase projects on 2026-12-11.
+-- Preserve the existing RPC argument defaults: CREATE OR REPLACE cannot remove them.
+-- Samples evenly across the requested window, capped at 1,440 points.
 
 CREATE OR REPLACE FUNCTION public.get_node_metrics(
   p_node uuid,
-  p_since timestamptz,
-  p_limit integer
+  p_since timestamptz DEFAULT (pg_catalog.now() - interval '24 hours'),
+  p_limit integer DEFAULT 1440
 )
 RETURNS SETOF public.metrics
 LANGUAGE plpgsql

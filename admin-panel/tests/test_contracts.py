@@ -10,11 +10,20 @@ NODES_MIGRATION = (
 METRICS_MIGRATION = (
     ROOT.parent / "database-review" / "20261210003100_sample_node_metrics_for_7d.sql"
 ).read_text(encoding="utf-8")
+ACCESS_FIX_MIGRATION = (
+    ROOT.parent / "database-review" / "20261211000100_fix_access_agents_and_aal1_confirmations.sql"
+).read_text(encoding="utf-8")
 OWNER_BOOTSTRAP = (
     ROOT.parent / "database-review" / "BOOTSTRAP-FIRST-OWNER-PASSWORD-ONLY.sql"
 ).read_text(encoding="utf-8")
 PASSWORD_ONLY_MIGRATION = (
     ROOT.parent / "database-review" / "20261210010000_password_only_auth.sql"
+).read_text(encoding="utf-8")
+MFA_MIGRATION = (
+    ROOT.parent / "database-review" / "20261211055506_enforce_recent_totp_mfa.sql"
+).read_text(encoding="utf-8")
+ROLE_GATE_MIGRATION = (
+    ROOT.parent / "database-review" / "20261211060000_require_aal2_for_privileged_role_reads.sql"
 ).read_text(encoding="utf-8")
 
 
@@ -35,10 +44,21 @@ class AdminPanelContractTests(unittest.TestCase):
         self.assertIn("REVOKE ALL ON FUNCTION public.get_nodes() FROM PUBLIC, anon", NODES_MIGRATION)
         self.assertIn("GRANT EXECUTE ON FUNCTION public.get_nodes() TO authenticated", NODES_MIGRATION)
 
+    def test_metrics_sampling_preserves_rpc_defaults(self):
+        self.assertIn("row_number()", METRICS_MIGRATION)
+        self.assertIn("1440", METRICS_MIGRATION)
+        self.assertIn("DEFAULT (pg_catalog.now() - interval '24 hours')", METRICS_MIGRATION)
+        self.assertIn("DEFAULT 1440", METRICS_MIGRATION)
+        self.assertIn("gneuro_private.has_role('viewer')", METRICS_MIGRATION)
+
+    def test_access_agents_cast_and_aal1_confirmation_constraint(self):
+        self.assertIn("u.email::text", ACCESS_FIX_MIGRATION)
+        self.assertIn("auth.uid() IS NULL", ACCESS_FIX_MIGRATION)
+        self.assertIn("CHECK (aal IN ('aal1','aal2'))", ACCESS_FIX_MIGRATION)
+
     def test_command_and_agent_message_reads_use_rpc(self):
         self.assertIn("rpc('get_recent_commands'", APP)
         self.assertIn("rpc('get_agent_messages'", APP)
-
 
     def test_realtime_and_historical_metrics_are_wired(self):
         for table in ("node_live", "services", "command_events"):
@@ -46,9 +66,6 @@ class AdminPanelContractTests(unittest.TestCase):
         self.assertIn("rpc('get_node_metrics'", APP)
         for period in ("1h", "24h", "7d"):
             self.assertIn("'" + period + "'", APP)
-        self.assertIn("row_number()", METRICS_MIGRATION)
-        self.assertIn("1440", METRICS_MIGRATION)
-        self.assertIn("gneuro_private.has_role('viewer')", METRICS_MIGRATION)
 
     def test_first_owner_bootstrap_is_guarded(self):
         self.assertIn("v_user_count <> 1", OWNER_BOOTSTRAP)
@@ -67,10 +84,24 @@ class AdminPanelContractTests(unittest.TestCase):
         self.assertIn("claims.role === 'anon'", APP)
         self.assertIn("Secret/service_role ключи запрещены", APP)
 
-    def test_password_only_login_has_no_mfa_client_flow(self):
-        self.assertNotIn("auth.mfa", APP)
-        self.assertNotIn("aal2", APP.lower())
-        self.assertNotIn('id="mfa"', (ROOT / "static" / "admin-v1" / "index.html").read_text(encoding="utf-8"))
+    def test_owner_admin_require_totp_and_fail_closed(self):
+        self.assertIn("auth.mfa.getAuthenticatorAssuranceLevel()", APP)
+        self.assertIn("auth.mfa.listFactors()", APP)
+        self.assertIn("auth.mfa.enroll(", APP)
+        self.assertIn("auth.mfa.challenge(", APP)
+        self.assertIn("auth.mfa.verify(", APP)
+        self.assertIn("currentLevel !== 'aal2'", APP)
+        self.assertIn("state.role === 'owner' || state.role === 'admin'", APP)
+        self.assertIn("Доступ закрыт", APP)
+
+    def test_recent_totp_and_aal2_role_gates_are_present(self):
+        self.assertIn("auth.jwt()->>'aal'", MFA_MIGRATION)
+        self.assertIn("v_now_epoch - 300", MFA_MIGRATION)
+        self.assertIn("method->>'method' = 'totp'", MFA_MIGRATION)
+        self.assertIn("PERFORM gneuro_private.require_recent_mfa()", MFA_MIGRATION)
+        self.assertIn("COALESCE(auth.jwt()->>'aal','aal1') = 'aal2'", ROLE_GATE_MIGRATION)
+        self.assertIn("'mfa_required'", ROLE_GATE_MIGRATION)
+        self.assertIn("auth.mfa.verify(", APP)
 
     def test_password_only_database_migration_preserves_authorization(self):
         self.assertIn("auth.uid() IS NULL", PASSWORD_ONLY_MIGRATION)

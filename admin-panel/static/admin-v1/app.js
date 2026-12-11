@@ -203,8 +203,131 @@
   function enterApp() {
     showScreen('app');
     loadRole().then(function () {
+      if (state.role === 'owner' || state.role === 'admin') {
+        return requirePrivilegedMfa();
+      }
+    }).then(function () {
       startRealtime();
       render();
+    }).catch(function (e) {
+      toast('Доступ закрыт: требуется подтверждённый TOTP. ' + (e.message || String(e)), 'bad');
+      state.session = null;
+      state.role = null;
+      sb.auth.signOut().finally(function () { showScreen('login'); });
+    });
+  }
+
+  function requirePrivilegedMfa() {
+    return sb.auth.mfa.getAuthenticatorAssuranceLevel().then(function (level) {
+      if (level.error) throw level.error;
+      if (level.data && level.data.currentLevel === 'aal2') return true;
+      return sb.auth.mfa.listFactors().then(function (listed) {
+        if (listed.error) throw listed.error;
+        var verified = (listed.data && listed.data.totp || []).filter(function (f) {
+          return f.status === 'verified';
+        })[0];
+        if (verified) return startTotpChallenge(verified.id, null);
+        return sb.auth.mfa.enroll({
+          factorType: 'totp',
+          friendlyName: 'G-NEURO Admin'
+        }).then(function (enrolled) {
+          if (enrolled.error) throw enrolled.error;
+          var factor = enrolled.data && enrolled.data.totp;
+          if (!factor || !factor.id || !factor.qr_code) throw new Error('Supabase не вернул QR-код TOTP.');
+          return startTotpChallenge(factor.id, factor);
+        });
+      });
+    });
+  }
+
+  function startTotpChallenge(factorId, enrollment) {
+    return sb.auth.mfa.challenge({ factorId: factorId }).then(function (challenge) {
+      if (challenge.error) throw challenge.error;
+      return new Promise(function (resolve, reject) {
+        var overlay = el('div', 'mfa-overlay');
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(8,15,28,.94);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto';
+        var card = el('div', 'card');
+        card.style.cssText = 'width:min(460px,100%);background:#fff;color:#172033;padding:24px;border-radius:16px;box-shadow:0 20px 70px rgba(0,0,0,.4)';
+        card.appendChild(el('h2', null, enrollment ? 'Настройка двухфакторной защиты' : 'Подтверждение входа'));
+        card.appendChild(el('p', null, enrollment
+          ? 'Отсканируйте QR-код приложением-аутентификатором, затем введите текущий шестизначный код.'
+          : 'Введите шестизначный код из приложения-аутентификатора.'));
+        if (enrollment) {
+          var qr = el('img');
+          qr.alt = 'QR-код TOTP';
+          qr.style.cssText = 'display:block;width:220px;height:220px;max-width:100%;margin:16px auto';
+          qr.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(enrollment.qr_code);
+          card.appendChild(qr);
+          var secret = el('p', null, 'Резервный секрет (храните отдельно): ' + enrollment.secret);
+          secret.style.cssText = 'font-size:12px;overflow-wrap:anywhere;user-select:all';
+          card.appendChild(secret);
+        }
+        var code = el('input');
+        code.type = 'text';
+        code.inputMode = 'numeric';
+        code.autocomplete = 'one-time-code';
+        code.maxLength = 6;
+        code.placeholder = '000000';
+        code.style.cssText = 'box-sizing:border-box;width:100%;padding:14px;font-size:24px;letter-spacing:8px;text-align:center;margin:12px 0';
+        card.appendChild(code);
+        var error = el('p', 'err');
+        error.style.cssText = 'color:#b42318;min-height:20px';
+        card.appendChild(error);
+        var verify = el('button', 'btn primary', 'Подтвердить TOTP');
+        verify.style.cssText = 'width:100%;margin-top:8px';
+        card.appendChild(verify);
+        var cancel = el('button', 'btn', 'Выйти');
+        cancel.style.cssText = 'width:100%;margin-top:8px';
+        card.appendChild(cancel);
+        overlay.appendChild(card);
+        document.body.appendChild(overlay);
+        code.focus();
+        cancel.onclick = function () {
+          sb.auth.signOut().then(function () {
+            state.session = null;
+            state.role = null;
+            overlay.remove();
+            showScreen('login');
+          });
+          reject(new Error('Вход отменён.'));
+        };
+        verify.onclick = function () {
+          var value = code.value.replace(/\D/g, '');
+          if (!/^\d{6}$/.test(value)) {
+            error.textContent = 'Введите ровно 6 цифр.';
+            return;
+          }
+          verify.disabled = true;
+          error.textContent = '';
+          sb.auth.mfa.verify({
+            factorId: factorId,
+            challengeId: challenge.data.id,
+            code: value
+          }).then(function (result) {
+            if (result.error) throw result.error;
+            return sb.auth.mfa.getAuthenticatorAssuranceLevel();
+          }).then(function (level) {
+            if (level.error) throw level.error;
+            if (!level.data || level.data.currentLevel !== 'aal2') {
+              throw new Error('Supabase не подтвердил уровень AAL2.');
+            }
+            return sb.auth.getSession();
+          }).then(function (sessionResult) {
+            if (sessionResult.error) throw sessionResult.error;
+            state.session = sessionResult.data.session;
+            overlay.remove();
+            resolve(true);
+          }).catch(function (e) {
+            error.textContent = e.message || String(e);
+            verify.disabled = false;
+            code.value = '';
+            code.focus();
+          });
+        };
+        code.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') verify.click();
+        });
+      });
     });
   }
 
