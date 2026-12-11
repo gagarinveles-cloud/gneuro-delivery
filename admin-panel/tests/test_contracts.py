@@ -78,10 +78,15 @@ class AdminPanelContractTests(unittest.TestCase):
         self.assertIn("claims.role === 'anon'", APP)
         self.assertIn("Secret/service_role ключи запрещены", APP)
 
-    def test_password_only_login_has_no_mfa_client_flow(self):
-        self.assertNotIn("auth.mfa", APP)
-        self.assertNotIn("aal2", APP.lower())
-        self.assertNotIn('id="mfa"', (ROOT / "static" / "admin-v1" / "index.html").read_text(encoding="utf-8"))
+    def test_owner_admin_require_totp_and_fail_closed(self):
+        self.assertIn("auth.mfa.getAuthenticatorAssuranceLevel()", APP)
+        self.assertIn("auth.mfa.listFactors()", APP)
+        self.assertIn("auth.mfa.enroll(", APP)
+        self.assertIn("auth.mfa.challenge(", APP)
+        self.assertIn("auth.mfa.verify(", APP)
+        self.assertIn("currentLevel !== 'aal2'", APP)
+        self.assertIn("state.role === 'owner' || state.role === 'admin'", APP)
+        self.assertIn("Доступ закрыт", APP)
 
     def test_password_only_database_migration_preserves_authorization(self):
         self.assertIn("auth.uid() IS NULL", PASSWORD_ONLY_MIGRATION)
