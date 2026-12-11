@@ -4,7 +4,7 @@ Static browser panel for the GP-neuro Android/Termux node administration MVP.
 
 ## Included functionality
 
-- Supabase Auth email + password sign-in only (no TOTP challenge or enrollment in this panel).
+- Supabase Auth email + password sign-in, followed by mandatory TOTP enrollment/challenge for OWNER and ADMIN roles; privileged UI fails closed if MFA cannot be completed.
 - Roles: owner, admin, viewer; UI gating is secondary to database authorization.
 - Node inventory through the role-checked get_nodes() RPC.
 - Command catalog, queue and history through database RPCs.
@@ -18,7 +18,7 @@ Static browser panel for the GP-neuro Android/Termux node administration MVP.
 - Only a Supabase publishable key or legacy anon JWT is accepted. Never put service_role or sb_secret keys in the browser or on the tablet.
 - Database RLS and SECURITY DEFINER RPC checks are authoritative; client-side role checks are not a security boundary.
 - Current Production command catalog enables only logs_tail. Service lifecycle and deployment commands remain disabled.
-- The panel does not create Auth users or assign the first Owner role.
+- The panel does not create Auth users or assign the first Owner role. OWNER/ADMIN users must complete TOTP enrollment and use a fresh AAL2 session for privileged operations.
 - The package does not change the existing API, tmux session, Termux:Boot launcher, firewall, VPN or network exposure.
 - Static files alone do not make a local-only API reachable from the Internet. Remote access must be provided by a separately reviewed HTTPS reverse proxy or other approved access layer.
 
@@ -72,3 +72,13 @@ The probe checks /health and /admin-v1/. If /admin-v1/ returns 404, do not apply
 - CI checks JavaScript syntax, static database-access contract tests, probe/installer syntax, Node Agent compile and 40 unit tests.
 - Browser audit was read-only; no node registration, command submission, role mutation or agent message was performed.
 - An authenticated node-agent round-trip remains pending until the separate Android agent identity is confirmed and the node is registered.
+
+
+## MFA hardening (2026-12-11)
+
+- OWNER and ADMIN users are required by the panel to complete Supabase TOTP enrollment or challenge before privileged views become available.
+- The panel verifies the resulting session assurance level is AAL2 and fails closed on errors.
+- Database `gneuro_private.require_recent_mfa()` now requires AAL2 plus a TOTP `amr` timestamp no older than 5 minutes (and no more than 30 seconds in the future).
+- `confirm_command()` enforces the recent-MFA helper for `admin_mfa` and `owner_mfa` confirmation policies.
+- The migration was applied to TEST first and then Production. Existing TOTP factor for the Owner was unverified at audit time; it must be completed through the panel before owner/admin mutations or command confirmations can succeed.
+- Production command catalog remains read-only: only `logs_tail` is enabled. No node registration, service lifecycle or deployment command was run.
