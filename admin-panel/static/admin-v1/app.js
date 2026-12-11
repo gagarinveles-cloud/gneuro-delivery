@@ -210,7 +210,10 @@
       startRealtime();
       render();
     }).catch(function (e) {
-      banner('Для роли OWNER/ADMIN требуется подтверждённый TOTP: ' + (e.message || String(e)), 'warn');
+      toast('Доступ закрыт: требуется подтверждённый TOTP. ' + (e.message || String(e)), 'bad');
+      state.session = null;
+      state.role = null;
+      sb.auth.signOut().finally(function () { showScreen('login'); });
     });
   }
 
