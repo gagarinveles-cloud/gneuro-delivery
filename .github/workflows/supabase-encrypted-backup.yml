@@ -1,0 +1,62 @@
+name: Supabase encrypted logical backup
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "15 3 * * 0"
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Validate required secrets
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_DB_URL" || { echo "::error::Missing SUPABASE_DB_URL secret"; exit 1; }
+          test -n "$BACKUP_PASSPHRASE" || { echo "::error::Missing BACKUP_PASSPHRASE secret"; exit 1; }
+          test "${#BACKUP_PASSPHRASE}" -ge 24 || { echo "::error::BACKUP_PASSPHRASE must be at least 24 characters"; exit 1; }
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Create logical database dump
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          mkdir -p backup
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/roles.sql --role-only
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/schema.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/data.sql --use-copy --data-only
+          supabase --version > backup/supabase-cli-version.txt
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > backup/created-at.txt
+          test -s backup/roles.sql
+          test -s backup/schema.sql
+          test -s backup/data.sql
+          tar -czf database-backup.tar.gz -C backup .
+
+      - name: Encrypt backup
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --output database-backup.tar.gz.gpg database-backup.tar.gz
+          rm -rf backup database-backup.tar.gz
+          sha256sum database-backup.tar.gz.gpg > database-backup.tar.gz.gpg.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gp-neuro-supabase-backup-${{ github.run_id }}
+          path: |
+            database-backup.tar.gz.gpg
+            database-backup.tar.gz.gpg.sha256
+          retention-days: 30
+          if-no-files-found: error
