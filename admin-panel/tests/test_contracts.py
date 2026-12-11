@@ -96,6 +96,11 @@ class AdminPanelContractTests(unittest.TestCase):
         self.assertIn("currentLevel !== 'aal2'", APP)
         self.assertIn("state.role === 'owner' || state.role === 'admin'", APP)
         self.assertIn("Доступ закрыт", APP)
+        self.assertIn("MFA stage=", APP)
+        self.assertIn("TOTP factors=", APP)
+        self.assertIn("safeFactorSummary", APP)
+        self.assertIn("friendly_name: f && f.friendly_name", APP)
+        self.assertIn("verify_pending_factor_removal", APP)
 
     def test_recent_totp_and_aal2_role_gates_are_present(self):
         self.assertIn("auth.jwt()->>'aal'", MFA_MIGRATION)
