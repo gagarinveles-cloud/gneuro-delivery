@@ -223,13 +223,40 @@
       if (level.data && level.data.currentLevel === 'aal2') return true;
       return sb.auth.mfa.listFactors().then(function (listed) {
         if (listed.error) throw listed.error;
-        var verified = (listed.data && listed.data.totp || []).filter(function (f) {
+        var factors = (listed.data && listed.data.totp) || [];
+        var verified = factors.filter(function (f) {
           return f.status === 'verified';
         })[0];
         if (verified) return startTotpChallenge(verified.id, null);
-        return sb.auth.mfa.enroll({
-          factorType: 'totp',
-          friendlyName: 'G-NEURO Admin'
+
+        // A previous interrupted setup can leave an unverified factor behind.
+        // Remove only the exact pending factor created by this panel. Never
+        // unenroll verified factors or unrelated authenticator devices.
+        var pending = factors.filter(function (f) {
+          return f.status === 'unverified' && f.friendly_name === 'G-NEURO Admin';
+        });
+        if (pending.length > 1) {
+          throw new Error('Найдено несколько незавершённых факторов G-NEURO Admin. Нужна ручная проверка; ничего не удалено.');
+        }
+        var clearPending = Promise.resolve();
+        if (pending.length === 1) {
+          var pendingId = pending[0].id;
+          clearPending = sb.auth.mfa.unenroll({ factorId: pendingId }).then(function (removed) {
+            if (removed.error) throw removed.error;
+            return sb.auth.mfa.listFactors();
+          }).then(function (afterRemoval) {
+            if (afterRemoval.error) throw afterRemoval.error;
+            var stillPresent = ((afterRemoval.data && afterRemoval.data.totp) || []).some(function (f) {
+              return f.id === pendingId;
+            });
+            if (stillPresent) throw new Error('Supabase не подтвердил удаление незавершённой регистрации. Повторная регистрация остановлена.');
+          });
+        }
+        return clearPending.then(function () {
+          return sb.auth.mfa.enroll({
+            factorType: 'totp',
+            friendlyName: 'G-NEURO Admin'
+          });
         }).then(function (enrolled) {
           if (enrolled.error) throw enrolled.error;
           var factor = enrolled.data && enrolled.data.totp;
