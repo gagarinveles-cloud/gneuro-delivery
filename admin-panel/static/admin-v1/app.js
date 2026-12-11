@@ -218,41 +218,67 @@
   }
 
   function requirePrivilegedMfa() {
+    var diagnosticStage = 'assurance_level';
+    var factorSnapshot = [];
+
+    function safeFactorSummary(factors) {
+      return (factors || []).map(function (f) {
+        return {
+          id: f && f.id ? String(f.id).slice(0, 8) : 'missing',
+          status: f && f.status ? String(f.status) : 'missing',
+          friendly_name: f && f.friendly_name ? String(f.friendly_name).slice(0, 80) : ''
+        };
+      });
+    }
+
     return sb.auth.mfa.getAuthenticatorAssuranceLevel().then(function (level) {
       if (level.error) throw level.error;
       if (level.data && level.data.currentLevel === 'aal2') return true;
+
+      diagnosticStage = 'list_factors';
       return sb.auth.mfa.listFactors().then(function (listed) {
         if (listed.error) throw listed.error;
-        var factors = (listed.data && listed.data.totp) || [];
+        var all = listed.data || {};
+        var factors = all.totp || [];
+        factorSnapshot = safeFactorSummary(factors);
         var verified = factors.filter(function (f) {
           return f.status === 'verified';
         })[0];
-        if (verified) return startTotpChallenge(verified.id, null);
+        if (verified) {
+          diagnosticStage = 'challenge_verified_factor';
+          return startTotpChallenge(verified.id, null);
+        }
 
-        // A previous interrupted setup can leave an unverified factor behind.
-        // Remove only the exact pending factor created by this panel. Never
-        // unenroll verified factors or unrelated authenticator devices.
+        // Remove only the exact pending factor created by this panel.
+        // Never unenroll verified factors or unrelated authenticator devices.
         var pending = factors.filter(function (f) {
           return f.status === 'unverified' && f.friendly_name === 'G-NEURO Admin';
         });
         if (pending.length > 1) {
           throw new Error('Найдено несколько незавершённых факторов G-NEURO Admin. Нужна ручная проверка; ничего не удалено.');
         }
+
         var clearPending = Promise.resolve();
         if (pending.length === 1) {
           var pendingId = pending[0].id;
+          diagnosticStage = 'remove_pending_factor';
           clearPending = sb.auth.mfa.unenroll({ factorId: pendingId }).then(function (removed) {
             if (removed.error) throw removed.error;
+            diagnosticStage = 'verify_pending_factor_removal';
             return sb.auth.mfa.listFactors();
           }).then(function (afterRemoval) {
             if (afterRemoval.error) throw afterRemoval.error;
-            var stillPresent = ((afterRemoval.data && afterRemoval.data.totp) || []).some(function (f) {
+            var afterFactors = (afterRemoval.data && afterRemoval.data.totp) || [];
+            factorSnapshot = safeFactorSummary(afterFactors);
+            var stillPresent = afterFactors.some(function (f) {
               return f.id === pendingId;
             });
             if (stillPresent) throw new Error('Supabase не подтвердил удаление незавершённой регистрации. Повторная регистрация остановлена.');
           });
         }
+
         return clearPending.then(function () {
+          diagnosticStage = 'enroll_factor';
           return sb.auth.mfa.enroll({
             factorType: 'totp',
             friendlyName: 'G-NEURO Admin'
@@ -261,9 +287,22 @@
           if (enrolled.error) throw enrolled.error;
           var factor = enrolled.data && enrolled.data.totp;
           if (!factor || !factor.id || !factor.qr_code) throw new Error('Supabase не вернул QR-код TOTP.');
+          diagnosticStage = 'challenge_new_factor';
           return startTotpChallenge(factor.id, factor);
         });
       });
+    }).catch(function (error) {
+      var safeMessage = error && error.message ? String(error.message) : String(error || 'unknown_error');
+      var details = factorSnapshot.length
+        ? factorSnapshot.map(function (f) {
+            return f.id + ':' + f.status + (f.friendly_name ? ':' + f.friendly_name : '');
+          }).join('; ')
+        : 'none_returned';
+      var code = error && (error.code || error.status) ? String(error.code || error.status) : 'not_provided';
+      var diagnostic = ' [MFA stage=' + diagnosticStage + '; code=' + code + '; TOTP factors=' + details + ']';
+      var wrapped = new Error(safeMessage + diagnostic);
+      wrapped.code = code;
+      throw wrapped;
     });
   }
 
