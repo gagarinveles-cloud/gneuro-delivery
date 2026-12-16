@@ -1,0 +1,20 @@
+{
+  "supabase_url": "https://qwommrrrgtxfkduzhwde.supabase.co",
+  "anon_key": "<PASTE_ANON_PUBLIC_KEY_HERE>",
+  "email": "<tablet-node-user@example.com>",
+  "password": "<PASSWORD_FOR_THAT_AUTH_USER>",
+  "totp_secret": "",
+  "node_id": "<NODE_UUID_FROM_owner_register_node>",
+
+  "poll_interval_seconds": 10,
+  "max_backoff_seconds": 120,
+  "command_timeout_seconds": 60,
+  "max_output_bytes": 16384,
+
+  "state_dir": "~/.local/state/gneuro-agent",
+  "log_root": "~/gneuro/server/logs",
+  "log_sources": {
+    "gneuro-api": "~/gneuro/server/logs/api.log"
+  },
+  "service_allowlist": []
+}
