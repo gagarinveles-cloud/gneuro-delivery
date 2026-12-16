@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>G-NEURO Server Admin v1</title>
+<link rel="stylesheet" href="styles.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+</head>
+<body>
+
+<!-- ============ SETUP ============ -->
+<div id="setup" class="screen hidden">
+  <div class="auth-card">
+    <div class="brand"><span class="dot"></span> G-NEURO <small>Server Admin v1</small></div>
+    <h1>Подключение к проекту</h1>
+    <p class="muted">Укажите адрес проекта и публичный anon-ключ. Ключ хранится только в этом браузере (localStorage) и никогда не отправляется никуда, кроме вашего Supabase.</p>
+    <label>Project URL</label>
+    <input id="setupUrl" type="text" spellcheck="false" autocomplete="off">
+    <label>Anon public key</label>
+    <textarea id="setupKey" rows="3" spellcheck="false" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."></textarea>
+    <p class="hint">Supabase Dashboard → Project Settings → API → <b>anon public</b>. Не используйте <code>service_role</code>: он обходит RLS и даёт полный доступ к данным.</p>
+    <button id="setupSave" class="btn primary">Сохранить и продолжить</button>
+    <div id="setupErr" class="err hidden"></div>
+  </div>
+</div>
+
+<!-- ============ LOGIN ============ -->
+<div id="login" class="screen hidden">
+  <div class="auth-card">
+    <div class="brand"><span class="dot"></span> G-NEURO <small>Server Admin v1</small></div>
+    <h1>Вход</h1>
+    <p class="muted" id="loginProject"></p>
+    <label>Email</label>
+    <input id="loginEmail" type="email" autocomplete="username" spellcheck="false">
+    <label>Пароль</label>
+    <input id="loginPass" type="password" autocomplete="current-password">
+    <button id="loginBtn" class="btn primary">Войти</button>
+    <div id="loginErr" class="err hidden"></div>
+    <button id="resetConn" class="btn link">Сменить проект / ключ</button>
+  </div>
+</div>
+
+<!-- ============ MFA ============ -->
+<div id="mfa" class="screen hidden">
+  <div class="auth-card">
+    <div class="brand"><span class="dot"></span> G-NEURO <small>Server Admin v1</small></div>
+    <h1 id="mfaTitle">Двухфакторная проверка</h1>
+    <p class="muted" id="mfaSub"></p>
+    <div id="mfaEnroll" class="hidden">
+      <div id="mfaQr" class="qr"></div>
+      <label>Секрет (если QR не читается)</label>
+      <code id="mfaSecret" class="secret"></code>
+    </div>
+    <label>Код из приложения-аутентификатора</label>
+    <input id="mfaCode" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000">
+    <button id="mfaBtn" class="btn primary">Подтвердить</button>
+    <div id="mfaErr" class="err hidden"></div>
+    <button id="mfaOut" class="btn link">Выйти</button>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app" class="shell hidden">
+  <aside class="side">
+    <div class="brand small"><span class="dot"></span> G-NEURO</div>
+    <nav id="nav">
+      <button data-view="overview" class="nav-item active">Обзор</button>
+      <button data-view="nodes" class="nav-item">Узлы</button>
+      <button data-view="commands" class="nav-item">Команды</button>
+      <button data-view="logs" class="nav-item">Логи</button>
+      <button data-view="telemetry" class="nav-item">Телеметрия</button>
+      <button data-view="roles" class="nav-item">Роли и доступ</button>
+      <button data-view="audit" class="nav-item">Аудит</button>
+      <button data-view="channel" class="nav-item">Канал агентов</button>
+    </nav>
+    <div class="side-foot">
+      <div class="who"><span id="whoEmail" class="ellipsis"></span></div>
+      <div class="badges">
+        <span id="roleBadge" class="badge">—</span>
+        <span id="mfaBadge" class="badge">—</span>
+      </div>
+      <button id="logout" class="btn link small">Выйти</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <h2 id="viewTitle">Обзор</h2>
+      <div class="top-actions">
+        <button id="refresh" class="btn ghost">Обновить</button>
+      </div>
+    </header>
+    <div id="banner" class="banner hidden"></div>
+    <section id="content" class="content"></section>
+  </main>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
