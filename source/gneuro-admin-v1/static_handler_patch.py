@@ -80,31 +80,46 @@ def serve(handler, static_dir, prefix=URI_PREFIX):
     ctype, _ = mimetypes.guess_type(target)
     ctype = ctype or "application/octet-stream"
     try:
-        with open(target, "rb") as handle:
-            body = handle.read()
+        size = os.path.getsize(target)
+        body = b""
+        if handler.command == "GET":
+            with open(target, "rb") as handle:
+                body = handle.read()
     except OSError:
         handler.send_error(500)
         return True
 
     handler.send_response(200)
     handler.send_header("Content-Type", ctype)
-    handler.send_header("Content-Length", str(len(body)))
+    handler.send_header("Content-Length", str(size))
     handler.send_header("Cache-Control", "no-cache")
     handler.send_header("X-Content-Type-Options", "nosniff")
+    handler.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src https: wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
+    handler.send_header("Referrer-Policy", "no-referrer")
+    handler.send_header("X-Frame-Options", "DENY")
     handler.end_headers()
-    if handler.command != "HEAD":
+    if handler.command == "GET":
         handler.wfile.write(body)
     return True
 
 
 def monkeypatch(handler_class, static_dir, prefix=URI_PREFIX):
-    """Вариант без правки main.py: подменяет do_GET у класса-обработчика."""
-    original = handler_class.do_GET
+    """Вариант без правки main.py: безопасно маршрутизирует GET и HEAD."""
+    original_get = handler_class.do_GET
+    original_head = getattr(handler_class, "do_HEAD", None)
 
     def do_GET(self):
         if serve(self, static_dir, prefix):
             return
-        return original(self)
+        return original_get(self)
+
+    def do_HEAD(self):
+        if serve(self, static_dir, prefix):
+            return
+        if original_head is not None:
+            return original_head(self)
+        self.send_error(501)
 
     handler_class.do_GET = do_GET
-    return original
+    handler_class.do_HEAD = do_HEAD
+    return original_get, original_head
