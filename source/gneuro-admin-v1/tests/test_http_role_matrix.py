@@ -35,6 +35,9 @@ class SupabaseUrlValidationTests(unittest.TestCase):
     def test_rejects_http(self):
         self.assertFalse(MODULE.is_valid_supabase_url("http://qwommrrrgtxfkduzhwde.supabase.co"))
 
+    def test_rejects_production_project(self):
+        self.assertFalse(MODULE.is_valid_supabase_url("https://ngqrbtmlqjoffnvgstcq.supabase.co"))
+
     def test_rejects_lookalike_host(self):
         self.assertFalse(MODULE.is_valid_supabase_url("https://qwommrrrgtxfkduzhwde.supabase.co.attacker.example"))
 
