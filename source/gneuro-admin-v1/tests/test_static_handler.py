@@ -1,10 +1,12 @@
 import http.client
 import os
+import sys
 import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from static_handler_patch import monkeypatch
 
 
