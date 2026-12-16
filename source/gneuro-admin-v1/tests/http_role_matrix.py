@@ -66,6 +66,23 @@ def is_authorization_denial(result):
     return status in (401, 403)
 
 
+def is_valid_supabase_url(value):
+    try:
+        parts = urllib.parse.urlsplit(value)
+        return (
+            parts.scheme == "https"
+            and re.fullmatch(r"[a-z0-9]+\\.supabase\\.co", parts.hostname or "") is not None
+            and parts.port is None
+            and parts.username is None
+            and parts.password is None
+            and parts.path in ("", "/")
+            and not parts.query
+            and not parts.fragment
+        )
+    except ValueError:
+        return False
+
+
 def expect_ok(label, result):
     status, _ = result
     if not 200 <= status < 300:
