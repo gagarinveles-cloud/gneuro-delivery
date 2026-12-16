@@ -27,13 +27,13 @@ class StaticHandlerSecurityTests(unittest.TestCase):
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(inner):
-                inner._dispatch(inner)
+                inner._dispatch()
 
             def do_HEAD(inner):
-                inner._dispatch(inner)
+                inner._dispatch()
 
             def do_POST(inner):
-                inner._dispatch(inner)
+                inner._dispatch()
 
             def _dispatch(inner):
                 if not inner.path.startswith("/admin-v1"):
