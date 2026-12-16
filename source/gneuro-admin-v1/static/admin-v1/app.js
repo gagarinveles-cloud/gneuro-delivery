@@ -83,6 +83,21 @@
   function saveCfg(c) { localStorage.setItem(CFG_KEY, JSON.stringify(c)); }
   function clearCfg() { localStorage.removeItem(CFG_KEY); }
 
+  function isPublicSupabaseKey(value) {
+    var key = String(value || '').trim();
+    if (/^sb_publishable_[A-Za-z0-9_-]{16,}$/.test(key)) return true;
+    if (key.indexOf('sb_secret_') === 0) return false;
+    var parts = key.split('.');
+    if (parts.length !== 3) return false;
+    try {
+      var payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      while (payload.length % 4) payload += '=';
+      return JSON.parse(atob(payload)).role === 'anon';
+    } catch (e) {
+      return false;
+    }
+  }
+
   function initClient(cfg) {
     if (!window.supabase || !window.supabase.createClient) {
       throw new Error('Библиотека supabase-js не загрузилась. Проверьте доступ к CDN.');
@@ -938,9 +953,8 @@
         errBox('setupErr', 'URL должен иметь вид https://<ref>.supabase.co (без слэша на конце).');
         return;
       }
-      if (key.length < 40) { errBox('setupErr', 'Ключ выглядит слишком коротким.'); return; }
-      if (key.indexOf('service_role') !== -1) {
-        errBox('setupErr', 'Это service_role ключ. Он обходит RLS — использовать нельзя. Возьмите anon public.');
+      if (!isPublicSupabaseKey(key)) {
+        errBox('setupErr', 'Нужен Supabase publishable key или legacy anon JWT с role=anon. Secret/service_role использовать запрещено.');
         return;
       }
       state.cfg = { url: url, key: key };
