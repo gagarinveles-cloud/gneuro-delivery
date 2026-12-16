@@ -82,3 +82,8 @@ Roadmap reconciliation: Stage 6 Security has progressed but is not closed; Stage
 - Добавлены тесты реального JWT-формата с base64url payload для ролей `anon` и `service_role`.
 
 CI на commit `8a000080d31dbc2dbde66a9516c2d0807c0b5e1f`: 48 Node Agent tests и 8 Admin Panel tests passed; JS syntax, Python compile, shell syntax и оба installer regression tests passed.
+
+
+### Static HTTP handler hardening
+
+The optional static handler patch was further hardened: HEAD is routed as HEAD without transmitting a response body; security headers include a restrictive CSP (script from self + pinned jsDelivr; API connections only to Supabase project hosts), nosniff, no-referrer and frame denial. Added regression tests for GET/HEAD, POST rejection, encoded path traversal, symlink escape and extension allowlisting. The patch remains a proposal and has not been applied to the live Android server.
