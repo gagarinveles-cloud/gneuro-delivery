@@ -1,5 +1,7 @@
 import json
 import os
+import stat
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -31,13 +33,24 @@ class Session(object):
 
     @classmethod
     def from_json(cls, data):
-        return cls(
-            data.get("access_token"),
-            data.get("refresh_token"),
-            data.get("expires_at") or 0,
-            data.get("user_id"),
-            data.get("aal"),
-        )
+        if not isinstance(data, dict):
+            raise AuthError("invalid_session_schema")
+        access = data.get("access_token")
+        refresh = data.get("refresh_token")
+        expires = data.get("expires_at")
+        user_id = data.get("user_id")
+        aal = data.get("aal")
+        if not isinstance(access, str) or not access:
+            raise AuthError("invalid_session_access_token")
+        if refresh is not None and (not isinstance(refresh, str) or not refresh):
+            raise AuthError("invalid_session_refresh_token")
+        if isinstance(expires, bool) or not isinstance(expires, (int, float)) or expires <= 0:
+            raise AuthError("invalid_session_expiry")
+        if user_id is not None and not isinstance(user_id, str):
+            raise AuthError("invalid_session_user_id")
+        if aal is not None and not isinstance(aal, str):
+            raise AuthError("invalid_session_aal")
+        return cls(access, refresh, expires, user_id, aal)
 
     @property
     def expired(self):
@@ -117,30 +130,53 @@ class Auth(object):
 
     def load(self):
         path = self.cfg.session_path
-        if not os.path.isfile(path):
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            fd = os.open(path, flags)
+        except FileNotFoundError:
+            return None
+        except OSError:
             return None
         try:
-            with open(path, "r", encoding="utf-8") as handle:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):
+                return None
+            if hasattr(os, "getuid") and st.st_uid != os.getuid():
+                return None
+            if stat.S_IMODE(st.st_mode) & 0o077:
+                return None
+            with os.fdopen(fd, "r", encoding="utf-8") as handle:
+                fd = None
                 data = json.load(handle)
-        except (OSError, ValueError):
+            self.session = Session.from_json(data)
+            return self.session
+        except (OSError, ValueError, AuthError):
             return None
-        self.session = Session.from_json(data)
-        return self.session
+        finally:
+            if fd is not None:
+                os.close(fd)
 
     def save(self):
         if not self.session:
             return
         self.cfg.ensure_state_dir()
         path = self.cfg.session_path
-        tmp = path + ".tmp"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(self.session.to_json(), handle)
-        os.replace(tmp, path)
+        fd, tmp = tempfile.mkstemp(prefix=".session-", dir=self.cfg.state_dir)
         try:
-            os.chmod(path, 0o600)
-        except OSError:
-            pass
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                fd = None
+                json.dump(self.session.to_json(), handle)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp, path)
+        finally:
+            if fd is not None:
+                os.close(fd)
+            try:
+                os.unlink(tmp)
+            except FileNotFoundError:
+                pass
 
     def ensure(self):
         """Гарантирует валидный access_token."""
