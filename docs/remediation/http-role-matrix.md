@@ -23,7 +23,7 @@ python3 source/gneuro-admin-v1/tests/http_role_matrix.py
 unset JWT_VIEWER JWT_ADMIN JWT_OWNER SUPABASE_PUBLISHABLE_KEY
 ```
 
-The script verifies get_my_role, viewer-readable node/command RPCs, denial of direct SELECT on restricted tables, viewer denial/admin access to audit RPC, and owner-only access-agent RPC. Authorization denials must be HTTP 401 or 403. HTTP 400/404 are deliberately rejected: those can indicate a missing or unexposed table/RPC and must not be mistaken for successful authorization enforcement.
+The script is hard-pinned to the isolated test project `qwommrrrgtxfkduzhwde.supabase.co`; production and other Supabase project URLs are rejected. It verifies get_my_role, viewer-readable node/command RPCs, denial of direct SELECT on restricted tables, viewer denial/admin access to audit RPC, and owner-only access-agent RPC. Authorization denials must be HTTP 401 or 403. HTTP 400/404 are deliberately rejected: those can indicate a missing or unexposed table/RPC and must not be mistaken for successful authorization enforcement.
 
 The script does not test command execution, MFA elevation, or write paths. It is read-only.
 
