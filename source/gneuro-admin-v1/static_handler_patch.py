@@ -94,7 +94,7 @@ def serve(handler, static_dir, prefix=URI_PREFIX):
     handler.send_header("Content-Length", str(size))
     handler.send_header("Cache-Control", "no-cache")
     handler.send_header("X-Content-Type-Options", "nosniff")
-    handler.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src https: wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
+    handler.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
     handler.send_header("Referrer-Policy", "no-referrer")
     handler.send_header("X-Frame-Options", "DENY")
     handler.end_headers()
