@@ -20,6 +20,7 @@ import urllib.request
 
 TIMEOUT = 15
 PROTECTED_TABLES = ("nodes", "commands", "agent_messages")
+EXPECTED_TEST_HOST = "qwommrrrgtxfkduzhwde.supabase.co"
 
 
 class CheckFailure(Exception):
@@ -71,7 +72,7 @@ def is_valid_supabase_url(value):
         parts = urllib.parse.urlsplit(value)
         return (
             parts.scheme == "https"
-            and re.fullmatch(r"[a-z0-9]+[.]supabase[.]co", parts.hostname or "") is not None
+            and parts.hostname == EXPECTED_TEST_HOST
             and parts.port is None
             and parts.username is None
             and parts.password is None
