@@ -143,6 +143,12 @@ class TestRedaction(unittest.TestCase):
         out = redact.redact("Authorization: sbp_abcdefghijklmnopqrstuvwxyz")
         self.assertNotIn("sbp_abcdef", out)
 
+    def test_modern_supabase_secret_key(self):
+        secret = "sb_secret_abcdefghijklmnopqrstuvwxyz123456"
+        out = redact.redact("configured key " + secret)
+        self.assertNotIn(secret, out)
+        self.assertTrue(redact.contains_secret(secret))
+
     def test_bearer(self):
         out = redact.redact("header Bearer abcdef1234567890xyz")
         self.assertNotIn("abcdef1234567890xyz", out)
