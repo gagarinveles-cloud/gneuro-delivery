@@ -365,7 +365,7 @@ class TestAuthTokens(unittest.TestCase):
 
     def test_expired_session_triggers_refresh(self):
         auth = auth_mod.Auth(self.cfg, opener=lambda *a, **k: {})
-        auth.session = auth_mod.Session("old", "refresh-me", 0)
+        auth.session = auth_mod.Session("old", "refresh-me", 1)
         auth.save()
 
         reloaded = auth_mod.Auth(self.cfg)
