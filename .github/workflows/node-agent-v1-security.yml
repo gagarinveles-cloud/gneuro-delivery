@@ -30,6 +30,8 @@ jobs:
       - name: Compile Python
         run: python -m compileall -q source/gneuro-node-agent source/gneuro-admin-v1
       - name: Check shell syntax
-        run: bash -n source/gneuro-node-agent/install.sh source/gneuro-node-agent/uninstall.sh source/gneuro-admin-v1/install.sh
+        run: bash -n source/gneuro-node-agent/install.sh source/gneuro-node-agent/uninstall.sh source/gneuro-admin-v1/install.sh source/gneuro-admin-v1/tests/test_installer.sh
       - name: Check Node Agent installer dry-run and rollback
         run: bash source/gneuro-node-agent/tests/test_installer.sh
+      - name: Check Admin Panel installer dry-run, backup and symlink rejection
+        run: bash source/gneuro-admin-v1/tests/test_installer.sh
