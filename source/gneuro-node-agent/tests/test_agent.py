@@ -66,6 +66,41 @@ class TestConfig(unittest.TestCase):
         cfg.ensure_state_dir()
         self.assertEqual(os.stat(cfg.state_dir).st_mode & 0o777, 0o700)
 
+    def _write_config_file(self, path):
+        data = {
+            "supabase_url": "https://qwommrrrgtxfkduzhwde.supabase.co",
+            "anon_key": "anon-public-key",
+            "email": "node@example.com",
+            "password": "test-password",
+            "node_id": "11111111-2222-3333-4444-555555555555",
+        }
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
+        os.chmod(path, 0o600)
+        return path
+
+    def test_load_accepts_private_config(self):
+        path = self._write_config_file(os.path.join(self.tmp, "config.json"))
+        cfg = config_mod.load(path)
+        self.assertEqual(cfg.email, "node@example.com")
+
+    def test_load_rejects_group_or_world_readable_config(self):
+        path = self._write_config_file(os.path.join(self.tmp, "config.json"))
+        os.chmod(path, 0o644)
+        with self.assertRaises(config_mod.ConfigError):
+            config_mod.load(path)
+
+    def test_load_rejects_symlink_config(self):
+        target = self._write_config_file(os.path.join(self.tmp, "real-config.json"))
+        link = os.path.join(self.tmp, "config-link.json")
+        os.symlink(target, link)
+        with self.assertRaises(config_mod.ConfigError):
+            config_mod.load(link)
+
+    def test_rejects_on_device_totp_secret(self):
+        with self.assertRaises(config_mod.ConfigError):
+            make_cfg(self.tmp, totp_secret="JBSWY3DPEHPK3PXP")
+
 
 class TestRedaction(unittest.TestCase):
     def test_jwt(self):
