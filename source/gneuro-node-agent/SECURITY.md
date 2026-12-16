@@ -35,3 +35,12 @@
 - Не включать `update_and_restart_api`.
 - Не помещать owner MFA seed на узел.
 - Не использовать production Supabase для испытаний.
+
+## Installer and rollback safeguards
+
+- Installer is dry-run by default; writes require `--apply`.
+- Refuses symlinked install/state/config/backup paths, uses a unique staging directory and unique backup ID, and keeps a rollback trap if the directory swap fails.
+- Existing config is not overwritten; permissions are tightened to 0600 only with explicit `--apply`.
+- State directory is created with mode 0700.
+- Uninstaller/restore is dry-run by default; restore accepts only a timestamp plus generated suffix, validates the backup structure, stages the restore, and preserves the backup.
+- The installer and restore regression tests run in CI. None of these scripts has been run on the production tablet.
