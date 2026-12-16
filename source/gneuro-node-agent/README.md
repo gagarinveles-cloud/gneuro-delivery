@@ -32,7 +32,7 @@
 
 Требования:
 - только HTTPS URL вида `https://<project-ref>.supabase.co`;
-- только публичный anon/publishable key, никогда не `service_role`;
+- только Supabase publishable key или legacy anon JWT с `role=anon`; secret / `service_role` key запрещён;
 - права файла строго 0600, владелец — текущий пользователь;
 - файл должен быть обычным файлом, не symlink;
 - TOTP seed на планшете не хранить и не указывать.
