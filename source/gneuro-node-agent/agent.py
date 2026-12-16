@@ -161,10 +161,8 @@ def selftest(cfg):
 
     if not cfg.node_id or len(cfg.node_id) != 36:
         problems.append("node_id does not look like a UUID")
-    if redact.contains_secret(cfg.anon_key):
-        problems.append("anon_key looks like a JWT — это нормально, но убедитесь, что это anon, не service_role")
-    if "service_role" in cfg.anon_key:
-        problems.append("anon_key contains service_role")
+    if not config_mod.is_public_anon_key(cfg.anon_key):
+        problems.append("anon_key is not a recognised public Supabase key")
 
     for name, path in (cfg.log_sources or {}).items():
         resolved = os.path.realpath(os.path.expanduser(path))
