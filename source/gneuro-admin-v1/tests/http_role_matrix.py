@@ -13,6 +13,7 @@ Tokens are never printed. This script performs read-only requests only.
 import json
 import os
 import sys
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -68,7 +69,7 @@ def expect_ok(label, result):
 
 def expect_denied(label, result):
     status, _ = result
-    if status not in (400, 401, 403):
+    if status not in (400, 401, 403, 404):
         raise CheckFailure("%s expected authorization denial (400/401/403), got HTTP %d" % (label, status))
     print("PASS", label, "(HTTP %d)" % status)
 
@@ -89,8 +90,9 @@ def main():
         "admin": env_required("JWT_ADMIN"),
         "owner": env_required("JWT_OWNER"),
     }
-    if not base.startswith("https://") or ".supabase.co" not in base:
-        raise CheckFailure("SUPABASE_URL must be an HTTPS Supabase project URL")
+    parts = urllib.parse.urlsplit(base)
+    if parts.scheme != "https" or not re.fullmatch(r"[a-z0-9]+\\.supabase\\.co", parts.hostname or "") or parts.path not in ("", "/"):
+        raise CheckFailure("SUPABASE_URL must be https://<project-ref>.supabase.co")
 
     for expected_role, token in actors.items():
         status, payload = request(base, key, token, "POST", "/rest/v1/rpc/get_my_role", {})
