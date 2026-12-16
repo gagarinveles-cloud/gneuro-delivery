@@ -164,5 +164,6 @@ say "Фоновый запуск:"
 say "  tmux new -s gneuro-node -d '${PREFIX_DIR}/run.sh'"
 if [ -n "$BACKUP_DIR" ]; then
   say "Резервная копия: $BACKUP_DIR"
-  say "Откат: используйте uninstall.sh --restore STAMP только для резервной копии с форматом timestamp."
+  BACKUP_ID="${BACKUP_DIR##*/agent-}"
+  say "Откат: bash ${SRC_DIR}/uninstall.sh --restore ${BACKUP_ID}"
 fi
