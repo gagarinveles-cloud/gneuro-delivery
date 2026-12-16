@@ -121,7 +121,7 @@ cleanup() {
 trap cleanup EXIT
 
 if [ -d "$PREFIX_DIR" ]; then
-  BACKUP_DIR="$(mktemp -d "${BACKUP_ROOT}/agent-${STAMP}.XXXXXX")"
+  BACKUP_DIR="$(mktemp -d "${BACKUP_ROOT}/agent-${STAMP}-XXXXXX")"
   cp -a "${PREFIX_DIR}/." "$BACKUP_DIR/"
   say "  backup: $BACKUP_DIR"
 fi
