@@ -92,22 +92,29 @@ REQUIRED_KEYS = REQUIRED
 
 
 def load(path):
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
     try:
-        st = os.lstat(path)
+        fd = os.open(path, flags)
     except OSError:
-        raise ConfigError("config file not found or inaccessible: %s" % path)
-    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
-        raise ConfigError("config_file_must_be_regular_non_symlink")
-    if hasattr(os, "getuid") and st.st_uid != os.getuid():
-        raise ConfigError("config_file_wrong_owner")
-    mode = stat.S_IMODE(st.st_mode)
-    if mode & 0o077:
-        raise ConfigError("config_file_permissions_too_open: chmod 600")
-    with open(path, "r", encoding="utf-8") as handle:
-        try:
-            data = json.load(handle)
-        except ValueError as exc:
-            raise ConfigError("config is not valid JSON: %s" % exc)
+        raise ConfigError("config file not found, unsafe, or inaccessible: %s" % path)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ConfigError("config_file_must_be_regular")
+        if hasattr(os, "getuid") and st.st_uid != os.getuid():
+            raise ConfigError("config_file_wrong_owner")
+        mode = stat.S_IMODE(st.st_mode)
+        if mode & 0o077:
+            raise ConfigError("config_file_permissions_too_open: chmod 600")
+        with os.fdopen(fd, "r", encoding="utf-8") as handle:
+            fd = None
+            try:
+                data = json.load(handle)
+            except ValueError as exc:
+                raise ConfigError("config is not valid JSON: %s" % exc)
+    finally:
+        if fd is not None:
+            os.close(fd)
     if not isinstance(data, dict):
         raise ConfigError("config must be a JSON object")
     cfg = Config(data, source=path)
