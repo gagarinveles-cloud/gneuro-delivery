@@ -25,5 +25,28 @@ class AuthorizationDenialTests(unittest.TestCase):
         self.assertFalse(MODULE.is_authorization_denial((200, [])))
 
 
+class SupabaseUrlValidationTests(unittest.TestCase):
+    def test_accepts_test_project_url(self):
+        self.assertTrue(MODULE.is_valid_supabase_url("https://qwommrrrgtxfkduzhwde.supabase.co"))
+
+    def test_accepts_optional_trailing_slash(self):
+        self.assertTrue(MODULE.is_valid_supabase_url("https://qwommrrrgtxfkduzhwde.supabase.co/"))
+
+    def test_rejects_http(self):
+        self.assertFalse(MODULE.is_valid_supabase_url("http://qwommrrrgtxfkduzhwde.supabase.co"))
+
+    def test_rejects_lookalike_host(self):
+        self.assertFalse(MODULE.is_valid_supabase_url("https://qwommrrrgtxfkduzhwde.supabase.co.attacker.example"))
+
+    def test_rejects_nonstandard_port(self):
+        self.assertFalse(MODULE.is_valid_supabase_url("https://qwommrrrgtxfkduzhwde.supabase.co:8443"))
+
+    def test_rejects_userinfo(self):
+        self.assertFalse(MODULE.is_valid_supabase_url("https://user@qwommrrrgtxfkduzhwde.supabase.co"))
+
+    def test_rejects_path(self):
+        self.assertFalse(MODULE.is_valid_supabase_url("https://qwommrrrgtxfkduzhwde.supabase.co/other"))
+
+
 if __name__ == "__main__":
     unittest.main()
