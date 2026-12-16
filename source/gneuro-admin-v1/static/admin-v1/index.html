@@ -18,8 +18,8 @@
     <label>Project URL</label>
     <input id="setupUrl" type="text" spellcheck="false" autocomplete="off">
     <label>Anon public key</label>
-    <textarea id="setupKey" rows="3" spellcheck="false" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."></textarea>
-    <p class="hint">Supabase Dashboard → Project Settings → API → <b>anon public</b>. Не используйте <code>service_role</code>: он обходит RLS и даёт полный доступ к данным.</p>
+    <textarea id="setupKey" rows="3" spellcheck="false" placeholder="sb_publishable_... или legacy anon JWT"></textarea>
+    <p class="hint">Supabase Dashboard → Project Settings → API → <b>anon public / publishable</b>. Не используйте <code>service_role</code>: он обходит RLS и даёт полный доступ к данным.</p>
     <button id="setupSave" class="btn primary">Сохранить и продолжить</button>
     <div id="setupErr" class="err hidden"></div>
   </div>
