@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""G-NEURO Termux Node Agent — точка входа.
+
+Команды:
+    selftest  — проверка конфига и синтаксиса без сети
+    once      — один цикл: heartbeat + один claim + finish
+    run       — постоянный цикл с backoff
+"""
+
+import argparse
+import logging
+import os
+import random
+import sys
+import time
+
+from gneuro import api as api_mod
+from gneuro import auth as auth_mod
+from gneuro import config as config_mod
+from gneuro import exec_allowlist
+from gneuro import redact
+from gneuro import telemetry
+
+LOG = logging.getLogger("gneuro-agent")
+
+
+def setup_logging(verbose=False):
+    logging.basicConfig(
+        level=logging.DEBUG if verbose else logging.INFO,
+        format="%(asctime)s %(levelname)s %(message)s",
+    )
+
+
+def sanitize(value):
+    """Прогоняет всё, что уходит в лог и в result, через redaction."""
+    if isinstance(value, str):
+        return redact.redact(value)
+    if isinstance(value, list):
+        return [sanitize(item) for item in value]
+    if isinstance(value, dict):
+        return {key: sanitize(item) for key, item in value.items()}
+    return value
+
+
+class Agent(object):
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.auth = auth_mod.Auth(cfg)
+        self.api = api_mod.Api(cfg, self.auth)
+        self.failures = 0
+
+    # --- один цикл ---
+
+    def heartbeat(self):
+        payload = sanitize(telemetry.collect(os.path.expanduser("~/gneuro")))
+        try:
+            self.api.report_node_telemetry(payload)
+            LOG.debug("telemetry ok: %s", sorted(payload.keys()))
+            return True
+        except api_mod.ApiError as exc:
+            LOG.warning("telemetry failed: %s %s", exc.code, redact.redact(exc.message))
+            return False
+
+    def poll_once(self):
+        try:
+            claimed = self.api.claim_next_command()
+        except api_mod.ApiError as exc:
+            LOG.warning("claim failed: %s %s", exc.code, redact.redact(exc.message))
+            return False
+        if not claimed:
+            LOG.debug("no commands")
+            return True
+        if not isinstance(claimed, dict):
+            LOG.error("claim returned unexpected type: %s" % type(claimed).__name__)
+            return False
+        self.handle(claimed)
+        return True
+
+    def handle(self, claimed):
+        command_id = claimed.get("command_id")
+        claim_token = claimed.get("claim_token")
+        command = claimed.get("command")
+        args = claimed.get("args") or {}
+
+        if not command_id or not claim_token:
+            LOG.error("claim missing command_id/claim_token; ignoring")
+            return
+
+        LOG.info("claimed %s (%s)", command, command_id)
+        started = time.time()
+        try:
+            result = exec_allowlist.execute(command, args, self.cfg)
+            result = sanitize(result)
+            result["agent_version"] = __import__("gneuro").__version__
+            result["duration_ms"] = int((time.time() - started) * 1000)
+            self.finish(command_id, claim_token, "done", result, None)
+        except exec_allowlist.CommandError as exc:
+            self.finish(
+                command_id,
+                claim_token,
+                "failed",
+                {"error": exc.code},
+                exc.code[:100],
+            )
+        except Exception as exc:  # noqa: BLE001 — агент не должен падать на одной команде
+            LOG.exception("unexpected failure while executing %s", command)
+            self.finish(
+                command_id,
+                claim_token,
+                "failed",
+                {"error": "agent_internal_error"},
+                "agent_internal_error",
+            )
+
+    def finish(self, command_id, claim_token, status, result, error_code):
+        try:
+            self.api.finish_command(command_id, claim_token, status, result, error_code)
+            LOG.info("finished %s as %s", command_id, status)
+        except api_mod.ApiError as exc:
+            LOG.error(
+                "finish_command rejected for %s: %s %s",
+                command_id,
+                exc.code,
+                redact.redact(exc.message),
+            )
+
+    # --- цикл ---
+
+    def run_forever(self):
+        LOG.info("agent started, poll=%ss node=%s", self.cfg.poll_interval_seconds, self.cfg.node_id)
+        while True:
+            try:
+                self.heartbeat()
+                ok = self.poll_once()
+                self.failures = 0 if ok else self.failures + 1
+                delay = self.cfg.poll_interval_seconds
+            except auth_mod.AuthError as exc:
+                LOG.error("auth error: %s", redact.redact(str(exc)))
+                self.failures += 1
+                delay = 0
+            except Exception:  # noqa: BLE001
+                LOG.exception("loop error")
+                self.failures += 1
+                delay = 0
+
+            if self.failures:
+                delay = min(
+                    self.cfg.max_backoff_seconds,
+                    max(self.cfg.poll_interval_seconds, 2 ** self.failures),
+                )
+                delay += random.random() * min(5.0, delay * 0.2)
+            LOG.debug("sleeping %.1fs (failures=%d)", delay, self.failures)
+            time.sleep(delay)
+
+
+# --- selftest ---
+
+def selftest(cfg):
+    """Проверки без обращения к сети. Возвращает код выхода."""
+    problems = []
+
+    if not cfg.node_id or len(cfg.node_id) != 36:
+        problems.append("node_id does not look like a UUID")
+    if redact.contains_secret(cfg.anon_key):
+        problems.append("anon_key looks like a JWT — это нормально, но убедитесь, что это anon, не service_role")
+    if "service_role" in cfg.anon_key:
+        problems.append("anon_key contains service_role")
+
+    for name, path in (cfg.log_sources or {}).items():
+        resolved = os.path.realpath(os.path.expanduser(path))
+        if not resolved.startswith(cfg.log_root + os.sep) and resolved != cfg.log_root:
+            problems.append("log source %r resolves outside log_root" % name)
+        elif not os.path.isfile(resolved):
+            problems.append("log source %r not found: %s" % (name, resolved))
+
+    sample = telemetry.collect(os.path.expanduser("~/gneuro"))
+    if "reported_at" not in sample:
+        problems.append("telemetry missing reported_at")
+
+    try:
+        exec_allowlist.execute("../etc/passwd", {}, cfg)
+    except exec_allowlist.CommandError as exc:
+        if exc.code != "command_not_allowlisted":
+            problems.append("unknown command produced %r instead of command_not_allowlisted" % exc.code)
+    else:
+        problems.append("unknown command was NOT rejected")
+
+    try:
+        exec_allowlist.execute("update_and_restart_api", {}, cfg)
+    except exec_allowlist.CommandError as exc:
+        if exc.code != "command_forbidden_by_policy":
+            problems.append("deployment command produced %r" % exc.code)
+    else:
+        problems.append("deployment command was NOT rejected")
+
+    if problems:
+        for item in problems:
+            print("FAIL  " + item)
+        return 1
+    print("OK    config valid, policy fail-closed, telemetry collected")
+    print("      cpu=%(cpu_percent)s mem=%(mem_percent)s disk=%(disk_percent)s" % {
+        "cpu_percent": sample.get("cpu_percent"),
+        "mem_percent": sample.get("mem_percent"),
+        "disk_percent": sample.get("disk_percent"),
+    })
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="G-NEURO Termux Node Agent")
+    parser.add_argument("command", choices=("selftest", "once", "run"))
+    parser.add_argument("--config", default="config.json")
+    parser.add_argument("-v", "--verbose", action="store_true")
+    args = parser.parse_args(argv)
+
+    setup_logging(args.verbose)
+    try:
+        cfg = config_mod.load(args.config)
+    except config_mod.ConfigError as exc:
+        print("CONFIG ERROR: %s" % exc, file=sys.stderr)
+        return 2
+
+    if args.command == "selftest":
+        return selftest(cfg)
+
+    agent = Agent(cfg)
+    if args.command == "once":
+        agent.heartbeat()
+        agent.poll_once()
+        return 0
+
+    agent.run_forever()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
