@@ -30,6 +30,11 @@ class AdminPanelSecurityContractTests(unittest.TestCase):
         self.assertIn("data:image/svg+xml;charset=utf-8,", SOURCE)
         self.assertNotIn("$('mfaQr').innerHTML = qr", SOURCE)
 
+    def test_setup_accepts_only_public_supabase_key_types(self):
+        self.assertIn("payload)).role === 'anon'", SOURCE)
+        self.assertIn("sb_publishable_", SOURCE)
+        self.assertNotIn("key.indexOf('service_role')", SOURCE)
+
     def test_agent_display_shows_authenticated_sender_id(self):
         self.assertIn("shortId(m.sender_id)", SOURCE)
         self.assertIn("sender_label задаётся клиентом", SOURCE)
