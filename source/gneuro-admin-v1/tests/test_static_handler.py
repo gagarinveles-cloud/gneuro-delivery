@@ -27,7 +27,7 @@ class StaticHandlerSecurityTests(unittest.TestCase):
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(inner):
-                self._dispatch(inner)
+                inner._dispatch(inner)
 
             def do_HEAD(inner):
                 self._dispatch(inner)
