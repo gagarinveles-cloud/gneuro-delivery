@@ -7,7 +7,7 @@ export HOME="$TMP/home"
 mkdir -p "$HOME/.config/gneuro-agent" "$HOME/.local/share/gneuro-agent/gneuro"
 printf '{"supabase_url":"https://example.supabase.co"}\n' > "$HOME/.config/gneuro-agent/config.json"
 chmod 644 "$HOME/.config/gneuro-agent/config.json"
-printf 'old-version\n' > "$HOME/.local/share/gneuro-agent/old.txt"
+printf 'old-version\n' > "$HOME/.local/share/gneuro-agent/old.txt"\nprintf '# old agent\n' > "$HOME/.local/share/gneuro-agent/agent.py"
 
 # Dry-run must not mutate permissions or create state changes.
 bash "$ROOT/install.sh" > "$TMP/dry-run.log"
