@@ -87,3 +87,16 @@ CI на commit `8a000080d31dbc2dbde66a9516c2d0807c0b5e1f`: 48 Node Agent tests �
 ### Static HTTP handler hardening
 
 The optional static handler patch was further hardened: HEAD is routed as HEAD without transmitting a response body; security headers include a restrictive CSP (script from self + pinned jsDelivr; API connections only to Supabase project hosts), nosniff, no-referrer and frame denial. Added regression tests for GET/HEAD, POST rejection, encoded path traversal, symlink escape and extension allowlisting. The patch remains a proposal and has not been applied to the live Android server.
+
+
+## Follow-up hardening (2026-12-16)
+
+- Fixed Supabase API key validation in both clients: inspect decoded JWT role claim; accept only publishable keys or legacy anon JWTs, reject secret/service_role and unknown formats.
+- Hardened both installers and Node Agent restore path: dry-run default, symlink checks, unique staging/backup identifiers, rollback-safe directory swaps, and backup validation. Regression tests exercise actual restore.
+- Hardened optional static handler with correct HEAD behavior, CSP/security headers and Supabase-only connect-src; tests cover traversal, symlink escape, methods and file extensions. Not applied to the live Android server.
+- Added read-only HTTP role matrix harness for real viewer/admin/owner sessions. It is prepared but not executed because live test access JWTs are not available in the workspace; tokens must remain local.
+
+Latest branch head: `e9d134b963b13395fd1d42bd4e970bd77187db51`.
+Latest CI: https://github.com/gagarinveles-cloud/gneuro-delivery/actions/runs/49879766590 — 48 Node Agent tests, 14 Admin Panel/static handler tests, syntax/compile/shell checks and both installer regression suites passed.
+
+Remaining: live HTTP role-matrix run, browser E2E, Android/Termux/WebView acceptance, service status integration, handler deadlines, signed update chain, and final Claude/roadmap reconciliation. PR #5 remains DRAFT.
