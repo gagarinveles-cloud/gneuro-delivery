@@ -1,0 +1,20 @@
+name: Node Agent v1 Security Regression
+on:
+  push:
+    branches:
+      - audit/node-agent-source-v1-20261216
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Python tests
+        run: python3 -m unittest discover -s source/gneuro-node-agent/tests -v
+      - name: Python syntax
+        run: python3 -m compileall -q source/gneuro-node-agent
+      - name: Shell syntax
+        run: bash -n source/gneuro-node-agent/install.sh source/gneuro-node-agent/uninstall.sh
