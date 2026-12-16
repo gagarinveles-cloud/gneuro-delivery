@@ -63,15 +63,21 @@ if [ -L "${HOME}/.config/gneuro-agent/config.json" ]; then
   exit 1
 elif [ -f "${HOME}/.config/gneuro-agent/config.json" ]; then
   say "  найден существующий конфиг — НЕ ПЕРЕЗАПИСЫВАЕТСЯ"
-  chmod 600 "${HOME}/.config/gneuro-agent/config.json" || {
-    say "ОШИБКА: не удалось установить chmod 600 для config.json" >&2
-    exit 1
-  }
   PERMS=$(stat -c '%a' "${HOME}/.config/gneuro-agent/config.json" 2>/dev/null || echo '?')
-  say "  права после исправления: ${PERMS} (ожидается 600)"
   if [ "$PERMS" != "600" ]; then
-    say "ОШИБКА: config.json должен иметь права 600" >&2
-    exit 1
+    if [ "$APPLY" -eq 1 ]; then
+      chmod 600 "${HOME}/.config/gneuro-agent/config.json" || {
+        say "ОШИБКА: не удалось установить chmod 600 для config.json" >&2
+        exit 1
+      }
+      PERMS=$(stat -c '%a' "${HOME}/.config/gneuro-agent/config.json" 2>/dev/null || echo '?')
+      [ "$PERMS" = "600" ] || { say "ОШИБКА: config.json должен иметь права 600" >&2; exit 1; }
+      say "  права исправлены: ${PERMS}"
+    else
+      say "  DRY-RUN: при --apply права будут исправлены на 600 (сейчас ${PERMS})"
+    fi
+  else
+    say "  права: ${PERMS} (OK)"
   fi
 else
   say "  конфига нет — будет создан из config.example.json"
