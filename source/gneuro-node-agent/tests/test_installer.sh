@@ -4,7 +4,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 export HOME="$TMP/home"
-mkdir -p "$HOME/.config/gneuro-agent" "$HOME/.local/share/gneuro-agent"
+mkdir -p "$HOME/.config/gneuro-agent" "$HOME/.local/share/gneuro-agent/gneuro"
 printf '{"supabase_url":"https://example.supabase.co"}\n' > "$HOME/.config/gneuro-agent/config.json"
 chmod 644 "$HOME/.config/gneuro-agent/config.json"
 printf 'old-version\n' > "$HOME/.local/share/gneuro-agent/old.txt"
