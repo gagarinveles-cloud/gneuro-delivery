@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Live HTTP authorization matrix for the isolated GP-neuro test project.
+"""Read-only live HTTP authorization matrix for the isolated GP-neuro test project.
 
 Required environment:
   SUPABASE_URL
@@ -60,6 +60,12 @@ def request(base, key, token, method, path, payload=None):
     return status, parsed
 
 
+def is_authorization_denial(result):
+    """Only HTTP auth/permission denials count; 404 may mean a missing API object."""
+    status, _payload = result
+    return status in (401, 403)
+
+
 def expect_ok(label, result):
     status, _ = result
     if not 200 <= status < 300:
@@ -68,9 +74,14 @@ def expect_ok(label, result):
 
 
 def expect_denied(label, result):
-    status, _ = result
-    if status not in (400, 401, 403, 404):
-        raise CheckFailure("%s expected authorization denial (400/401/403), got HTTP %d" % (label, status))
+    status, payload = result
+    if not is_authorization_denial(result):
+        code = payload.get("code") if isinstance(payload, dict) else None
+        raise CheckFailure(
+            "%s expected HTTP 401/403 authorization denial, got HTTP %d (code=%r); "
+            "404/400 are not accepted because they can hide missing tables/RPCs"
+            % (label, status, code)
+        )
     print("PASS", label, "(HTTP %d)" % status)
 
 
@@ -91,7 +102,7 @@ def main():
         "owner": env_required("JWT_OWNER"),
     }
     parts = urllib.parse.urlsplit(base)
-    if parts.scheme != "https" or not re.fullmatch(r"[a-z0-9]+\.supabase\.co", parts.hostname or "") or parts.path not in ("", "/"):
+    if parts.scheme != "https" or not re.fullmatch(r"[a-z0-9]+\\.supabase\\.co", parts.hostname or "") or parts.path not in ("", "/"):
         raise CheckFailure("SUPABASE_URL must be https://<project-ref>.supabase.co")
 
     for expected_role, token in actors.items():
