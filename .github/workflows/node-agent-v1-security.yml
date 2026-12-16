@@ -26,3 +26,5 @@ jobs:
         run: python -m compileall -q source/gneuro-node-agent
       - name: Check shell syntax
         run: bash -n source/gneuro-node-agent/install.sh source/gneuro-node-agent/uninstall.sh
+      - name: Check installer dry-run and rollback
+        run: bash source/gneuro-node-agent/tests/test_installer.sh
