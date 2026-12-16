@@ -6,7 +6,8 @@ trap 'rm -rf "$TMP"' EXIT
 export HOME="$TMP/home"
 mkdir -p "$HOME"
 
-# Dry-run must not create deployment directories.
+# Bundle scan must reject Supabase secret keys; dry-run must not create deployment directories.
+grep -q 'sb_secret_' "$ROOT/install.sh"
 bash "$ROOT/install.sh" >"$TMP/dry.log"
 test ! -e "$HOME/gneuro/server/static/admin-v1"
 
