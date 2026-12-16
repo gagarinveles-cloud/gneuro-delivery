@@ -91,7 +91,7 @@ def main():
         "owner": env_required("JWT_OWNER"),
     }
     parts = urllib.parse.urlsplit(base)
-    if parts.scheme != "https" or not re.fullmatch(r"[a-z0-9]+\\.supabase\\.co", parts.hostname or "") or parts.path not in ("", "/"):
+    if parts.scheme != "https" or not re.fullmatch(r"[a-z0-9]+\.supabase\.co", parts.hostname or "") or parts.path not in ("", "/"):
         raise CheckFailure("SUPABASE_URL must be https://<project-ref>.supabase.co")
 
     for expected_role, token in actors.items():
