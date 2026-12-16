@@ -23,7 +23,7 @@ from gneuro import totp as totp_mod  # noqa: E402
 def make_cfg(tmpdir, **overrides):
     data = {
         "supabase_url": "https://qwommrrrgtxfkduzhwde.supabase.co",
-        "anon_key": "anon-key-not-a-real-jwt",
+        "anon_key": "sb_publishable_test_public_key_123456",
         "email": "node@example.com",
         "password": "secret-password",
         "node_id": "11111111-2222-3333-4444-555555555555",
@@ -53,9 +53,32 @@ class TestConfig(unittest.TestCase):
         with self.assertRaises(config_mod.ConfigError):
             make_cfg(self.tmp, supabase_url="http://qwommrrrgtxfkduzhwde.supabase.co")
 
-    def test_rejects_service_role_key(self):
+    @staticmethod
+    def _jwt(payload):
+        def enc(value):
+            return base64.urlsafe_b64encode(json.dumps(value).encode("utf-8")).decode("ascii").rstrip("=")
+        return enc({"alg": "HS256", "typ": "JWT"}) + "." + enc(payload) + ".signature123456"
+
+    def test_accepts_publishable_key(self):
+        self.assertTrue(config_mod.is_public_anon_key("sb_publishable_test_public_key_123456"))
+
+    def test_accepts_legacy_anon_jwt(self):
+        key = self._jwt({"role": "anon", "iss": "supabase"})
+        self.assertTrue(config_mod.is_public_anon_key(key))
+        self.assertEqual(make_cfg(self.tmp, anon_key=key).anon_key, key)
+
+    def test_rejects_encoded_service_role_jwt(self):
+        key = self._jwt({"role": "service_role", "iss": "supabase"})
         with self.assertRaises(config_mod.ConfigError):
-            make_cfg(self.tmp, anon_key="eyJhbGciOiJIUzI1NiJ9.service_role.abc")
+            make_cfg(self.tmp, anon_key=key)
+
+    def test_rejects_secret_key_prefix(self):
+        with self.assertRaises(config_mod.ConfigError):
+            make_cfg(self.tmp, anon_key="sb_secret_test_secret_key_123456")
+
+    def test_rejects_unrecognised_key(self):
+        with self.assertRaises(config_mod.ConfigError):
+            make_cfg(self.tmp, anon_key="not-a-supabase-key")
 
     def test_rejects_out_of_range_poll(self):
         with self.assertRaises(config_mod.ConfigError):
@@ -69,7 +92,7 @@ class TestConfig(unittest.TestCase):
     def _write_config_file(self, path):
         data = {
             "supabase_url": "https://qwommrrrgtxfkduzhwde.supabase.co",
-            "anon_key": "anon-public-key",
+            "anon_key": "sb_publishable_test_public_key_123456",
             "email": "node@example.com",
             "password": "test-password",
             "node_id": "11111111-2222-3333-4444-555555555555",
