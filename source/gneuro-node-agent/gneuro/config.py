@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import stat
 
 _RE_URL = re.compile(r"^https://[a-z0-9]+\.supabase\.co$")
 
@@ -39,7 +40,9 @@ class Config(object):
         self.email = data["email"].strip()
         self.password = data["password"]
         self.node_id = data["node_id"].strip()
-        self.totp_secret = (data.get("totp_secret") or "").strip() or None
+        if (data.get("totp_secret") or "").strip():
+            raise ConfigError("totp_secret_must_not_be_stored_on_node")
+        self.totp_secret = None
 
         self.poll_interval_seconds = int(data.get("poll_interval_seconds", 10))
         self.max_backoff_seconds = int(data.get("max_backoff_seconds", 120))
@@ -89,9 +92,17 @@ REQUIRED_KEYS = REQUIRED
 
 
 def load(path):
-    if not os.path.isfile(path):
-        raise ConfigError("config file not found: %s" % path)
-    mode = os.stat(path).st_mode & 0o777
+    try:
+        st = os.lstat(path)
+    except OSError:
+        raise ConfigError("config file not found or inaccessible: %s" % path)
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+        raise ConfigError("config_file_must_be_regular_non_symlink")
+    if hasattr(os, "getuid") and st.st_uid != os.getuid():
+        raise ConfigError("config_file_wrong_owner")
+    mode = stat.S_IMODE(st.st_mode)
+    if mode & 0o077:
+        raise ConfigError("config_file_permissions_too_open: chmod 600")
     with open(path, "r", encoding="utf-8") as handle:
         try:
             data = json.load(handle)
