@@ -1,6 +1,6 @@
 {
   "supabase_url": "https://qwommrrrgtxfkduzhwde.supabase.co",
-  "anon_key": "<PASTE_ANON_PUBLIC_KEY_HERE>",
+  "anon_key": "<PASTE_SUPABASE_PUBLISHABLE_OR_LEGACY_ANON_KEY_HERE>",
   "email": "<tablet-node-user@example.com>",
   "password": "<PASSWORD_FOR_THAT_AUTH_USER>",
   "node_id": "<NODE_UUID_FROM_owner_register_node>",
