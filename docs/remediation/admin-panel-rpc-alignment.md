@@ -69,3 +69,16 @@ Workflow run: https://github.com/gagarinveles-cloud/gneuro-delivery/actions/runs
 No tablet deployment, no production Supabase changes, and no service commands executed. Test-project RPC changes remain isolated to `qwommrrrgtxfkduzhwde`.
 
 Roadmap reconciliation: Stage 6 Security has progressed but is not closed; Stage 7 Acceptance Testing remains open. This branch is a DRAFT candidate and must not be merged/deployed until the remaining live integration and Android acceptance gates pass. Claude's broader review items (signed update chain, admin panel end-to-end authorization, Realtime and agent identity boundaries) remain tracked as open work.
+
+
+## Дополнительная находка: encoded service_role key validation
+
+Исходная проверка искала буквальную строку `service_role` внутри API key. Для обычного legacy Supabase JWT роль находится в base64url payload, поэтому реальный service_role JWT не содержал эту строку в открытом виде и мог пройти проверку Node Agent и UI. Дополнительно selftest ошибочно помечал любой корректный legacy anon JWT как секрет и завершался с ошибкой.
+
+Исправлено в source candidate:
+- Node Agent принимает только `sb_publishable_...` либо JWT с декодированным claim `role=anon`; отклоняет `sb_secret_...`, service_role JWT и неизвестные форматы.
+- Admin Panel применяет аналогичную проверку до сохранения ключа.
+- Selftest больше не трактует валидный anon JWT как утечку секрета.
+- Добавлены тесты реального JWT-формата с base64url payload для ролей `anon` и `service_role`.
+
+CI на commit `8a000080d31dbc2dbde66a9516c2d0807c0b5e1f`: 48 Node Agent tests и 8 Admin Panel tests passed; JS syntax, Python compile, shell syntax и оба installer regression tests passed.
