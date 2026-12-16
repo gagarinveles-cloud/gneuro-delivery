@@ -34,7 +34,7 @@ ls -l "$SRC" | tail -n +2 | awk '{printf "  %-16s %8s байт\n", $9, $5}'
 
 say ""
 say "Проверка секретов в bundle:"
-if grep -rqE 'sbp_[A-Za-z0-9]{16,}|eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJ' "$SRC"; then
+if grep -rqE 'sb_secret_[A-Za-z0-9_-]{16,}|sbp_[A-Za-z0-9]{16,}|eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJ' "$SRC"; then
   die "найден похожий на секрет токен"
 fi
 say "  OK: секретоподобные токены не обнаружены"
