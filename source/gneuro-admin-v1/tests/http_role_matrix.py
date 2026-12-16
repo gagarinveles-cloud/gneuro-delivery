@@ -71,7 +71,7 @@ def is_valid_supabase_url(value):
         parts = urllib.parse.urlsplit(value)
         return (
             parts.scheme == "https"
-            and re.fullmatch(r"[a-z0-9]+\\.supabase\\.co", parts.hostname or "") is not None
+            and re.fullmatch(r"[a-z0-9]+[.]supabase[.]co", parts.hostname or "") is not None
             and parts.port is None
             and parts.username is None
             and parts.password is None
@@ -118,9 +118,8 @@ def main():
         "admin": env_required("JWT_ADMIN"),
         "owner": env_required("JWT_OWNER"),
     }
-    parts = urllib.parse.urlsplit(base)
-    if parts.scheme != "https" or not re.fullmatch(r"[a-z0-9]+\\.supabase\\.co", parts.hostname or "") or parts.path not in ("", "/"):
-        raise CheckFailure("SUPABASE_URL must be https://<project-ref>.supabase.co")
+    if not is_valid_supabase_url(base):
+        raise CheckFailure("SUPABASE_URL must be exactly https://<project-ref>.supabase.co")
 
     for expected_role, token in actors.items():
         status, payload = request(base, key, token, "POST", "/rest/v1/rpc/get_my_role", {})
