@@ -58,12 +58,20 @@ else
 fi
 
 step 5 "Конфиг"
-if [ -f "${HOME}/.config/gneuro-agent/config.json" ]; then
+if [ -L "${HOME}/.config/gneuro-agent/config.json" ]; then
+  say "ОШИБКА: config.json не должен быть symlink" >&2
+  exit 1
+elif [ -f "${HOME}/.config/gneuro-agent/config.json" ]; then
   say "  найден существующий конфиг — НЕ ПЕРЕЗАПИСЫВАЕТСЯ"
+  chmod 600 "${HOME}/.config/gneuro-agent/config.json" || {
+    say "ОШИБКА: не удалось установить chmod 600 для config.json" >&2
+    exit 1
+  }
   PERMS=$(stat -c '%a' "${HOME}/.config/gneuro-agent/config.json" 2>/dev/null || echo '?')
-  say "  права: ${PERMS} (ожидается 600)"
+  say "  права после исправления: ${PERMS} (ожидается 600)"
   if [ "$PERMS" != "600" ]; then
-    say "  ВНИМАНИЕ: chmod 600 ~/.config/gneuro-agent/config.json"
+    say "ОШИБКА: config.json должен иметь права 600" >&2
+    exit 1
   fi
 else
   say "  конфига нет — будет создан из config.example.json"
