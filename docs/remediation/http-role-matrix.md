@@ -23,6 +23,8 @@ python3 source/gneuro-admin-v1/tests/http_role_matrix.py
 unset JWT_VIEWER JWT_ADMIN JWT_OWNER SUPABASE_PUBLISHABLE_KEY
 ```
 
-The script verifies get_my_role, viewer-readable node/command RPCs, denial of direct SELECT on restricted tables, viewer denial/admin access to audit RPC, and owner-only access-agent RPC. HTTP denial accepts 400/401/403/404 because PostgREST may express permission denial or non-exposure differently. Any mismatch fails the run. The script does not test command execution, MFA elevation, or write paths.
+The script verifies get_my_role, viewer-readable node/command RPCs, denial of direct SELECT on restricted tables, viewer denial/admin access to audit RPC, and owner-only access-agent RPC. Authorization denials must be HTTP 401 or 403. HTTP 400/404 are deliberately rejected: those can indicate a missing or unexposed table/RPC and must not be mistaken for successful authorization enforcement.
+
+The script does not test command execution, MFA elevation, or write paths. It is read-only.
 
 Only use tokens from the test project qwommrrrgtxfkduzhwde. Do not use production tokens.
