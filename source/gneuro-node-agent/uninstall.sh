@@ -49,6 +49,9 @@ if [ -n "$RESTORE" ]; then
     exit 0
   fi
 
+  if command -v tmux >/dev/null 2>&1; then
+    tmux kill-session -t gneuro-node 2>/dev/null || true
+  fi
   mkdir -p "$PREFIX_PARENT"
   STAGING="$(mktemp -d "${PREFIX_PARENT}/.gneuro-agent-restore.XXXXXX")"
   OLD=""
