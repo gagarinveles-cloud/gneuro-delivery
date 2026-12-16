@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import re
@@ -18,6 +19,27 @@ class ConfigError(Exception):
     pass
 
 
+def is_public_anon_key(value):
+    """Accept Supabase publishable keys or legacy anon JWTs; reject secret/service_role keys."""
+    if not isinstance(value, str):
+        return False
+    key = value.strip()
+    if re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]{16,}", key):
+        return True
+    if key.startswith("sb_secret_"):
+        return False
+    parts = key.split(".")
+    if len(parts) != 3:
+        return False
+    try:
+        payload_part = parts[1].replace("-", "+").replace("_", "/")
+        payload_part += "=" * (-len(payload_part) % 4)
+        payload = json.loads(base64.b64decode(payload_part).decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return False
+    return isinstance(payload, dict) and payload.get("role") == "anon"
+
+
 class Config(object):
     """Конфигурация агента. Все значения — только из файла, ничего из argv."""
 
@@ -33,9 +55,9 @@ class Config(object):
                 "supabase_url must look like https://<ref>.supabase.co (no trailing slash)"
             )
         self.anon_key = data["anon_key"].strip()
-        if "service_role" in self.anon_key:
+        if not is_public_anon_key(self.anon_key):
             raise ConfigError(
-                "anon_key contains 'service_role' — service_role is forbidden on the device"
+                "anon_key_must_be_supabase_publishable_or_legacy_anon_key; secret/service_role keys are forbidden"
             )
         self.email = data["email"].strip()
         self.password = data["password"]
