@@ -97,6 +97,13 @@ class TestConfig(unittest.TestCase):
         with self.assertRaises(config_mod.ConfigError):
             config_mod.load(link)
 
+    def test_load_rejects_config_symlink_swap_target(self):
+        target = self._write_config_file(os.path.join(self.tmp, "target.json"))
+        link = os.path.join(self.tmp, "config.json")
+        os.symlink(target, link)
+        with self.assertRaises(config_mod.ConfigError):
+            config_mod.load(link)
+
     def test_rejects_on_device_totp_secret(self):
         with self.assertRaises(config_mod.ConfigError):
             make_cfg(self.tmp, totp_secret="JBSWY3DPEHPK3PXP")
@@ -331,6 +338,30 @@ class TestAuthTokens(unittest.TestCase):
         auth.save()
         mode = os.stat(self.cfg.session_path).st_mode & 0o777
         self.assertEqual(mode, 0o600)
+
+    def test_load_rejects_world_readable_session(self):
+        auth = auth_mod.Auth(self.cfg, opener=lambda *a, **k: {})
+        auth.session = auth_mod.Session("a", "r", int(time.time()) + 3600)
+        auth.save()
+        os.chmod(self.cfg.session_path, 0o644)
+        reloaded = auth_mod.Auth(self.cfg)
+        self.assertIsNone(reloaded.load())
+
+    def test_load_rejects_symlink_session(self):
+        auth = auth_mod.Auth(self.cfg, opener=lambda *a, **k: {})
+        auth.session = auth_mod.Session("a", "r", int(time.time()) + 3600)
+        auth.save()
+        os.unlink(self.cfg.session_path)
+        os.symlink(os.path.join(self.tmp, "elsewhere"), self.cfg.session_path)
+        reloaded = auth_mod.Auth(self.cfg)
+        self.assertIsNone(reloaded.load())
+
+    def test_load_rejects_invalid_session_schema(self):
+        with open(self.cfg.session_path, "w", encoding="utf-8") as handle:
+            json.dump({"access_token": 123, "refresh_token": "r", "expires_at": "later"}, handle)
+        os.chmod(self.cfg.session_path, 0o600)
+        reloaded = auth_mod.Auth(self.cfg)
+        self.assertIsNone(reloaded.load())
 
     def test_expired_session_triggers_refresh(self):
         auth = auth_mod.Auth(self.cfg, opener=lambda *a, **k: {})
