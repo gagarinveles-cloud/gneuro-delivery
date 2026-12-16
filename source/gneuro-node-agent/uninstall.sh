@@ -21,9 +21,13 @@ done
 say() { printf '%s\n' "$*"; }
 
 if [ -n "$RESTORE" ]; then
+  if [[ ! "$RESTORE" =~ ^[0-9]{8}T[0-9]{6}Z$ ]]; then
+    say "ОШИБКА: неверный формат идентификатора бэкапа" >&2
+    exit 2
+  fi
   TARGET="${BACKUP_ROOT}/agent-${RESTORE}"
   say "Откат к: ${TARGET}"
-  [ -d "$TARGET" ] || { say "ОШИБКА: бэкап не найден" >&2; exit 1; }
+  [ ! -L "$TARGET" ] && [ -d "$TARGET" ] || { say "ОШИБКА: бэкап отсутствует или является symlink" >&2; exit 1; }
   if [ "$APPLY" -eq 0 ]; then
     say "DRY-RUN. Применить: $0 --apply --restore ${RESTORE}"
     exit 0
