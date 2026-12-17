@@ -9,23 +9,25 @@ The automated `test_browser_auth_contract.py` checks source-level auth invariant
 Target project for any live acceptance: isolated test project
 `qwommrrrgtxfkduzhwde` (`https://qwommrrrgtxfkduzhwde.supabase.co`).
 Never run this checklist against production without explicit authorization.
-Use pre-created test users for viewer, admin, and owner. Do not place credentials,
-access tokens, publishable keys, or recovery codes in test logs or repository files.
+Do not place credentials, access tokens, publishable keys, or recovery codes in test logs
+or repository files.
 
 ## Execution readiness — checked 2026-12-17
 
-The checklist is prepared, but a real run cannot start yet:
+The test identity prerequisites are now present, but live acceptance remains blocked:
 
+- The isolated test project currently has three Auth users with confirmed email addresses and role assignments: one each for `viewer`, `admin`, and `owner`. This was verified by a read-only database query on 2026-12-17. Passwords were not retrieved or tested.
 - No confirmed URL for a deployed Admin Panel connected to the isolated test project is recorded.
 - The Admin Panel source in this repository is a review candidate, not a deployed build.
 - The static handler patch is not integrated into the live Android server.
-- No verified set of isolated viewer/admin/owner test accounts is recorded.
+- A prior node report recorded the API server bound to `127.0.0.1:8000`; that loopback address is not a remotely reachable browser URL, and its current status has not been re-verified.
+- Prior handoff records the intended static directory as `~/gneuro/server/static/admin-v1` and proxy file as `~/gneuro/server/admin_proxy.py`. The current files and deployment state have not been inspected directly because no SSH/ADB/Termux access is available to this automation session.
 
-Do not substitute the previously used unrelated application/server URL. Do not point the candidate at production. The first live-run prerequisite is a reachable staging/test Admin Panel URL served from the reviewed candidate and explicitly configured for project `qwommrrrgtxfkduzhwde`.
+Do not substitute an unrelated application/server URL. Do not expose a public port, change the existing bind address, create a tunnel, or point the candidate at production as a workaround. The next technical step is to verify the existing tablet deployment and static handler locally, preserving rollback; only then can a safe test URL/access method be selected.
 
-The test accounts must be created in the isolated test project and assigned the three intended roles. Credentials must be entered only into the live browser session; never commit them, paste passwords or JWTs into chat, or include them in logs.
+The three existing test identities should be used for role acceptance. Credentials must be entered only into the live browser session; never commit them, paste passwords or JWTs into chat, or include them in logs.
 
-Until those prerequisites exist, mark live browser and Android WebView checks **BLOCKED / NOT RUN**, not passed.
+Until a reachable test panel and live browser session exist, mark live browser and Android WebView checks **BLOCKED / NOT RUN**, not passed.
 
 ## Live-browser acceptance
 
@@ -53,5 +55,5 @@ Until those prerequisites exist, mark live browser and Android WebView checks **
 ## Current limitation
 
 The repository has contract-level automated checks and a separate read-only HTTP role matrix.
-Live browser acceptance still requires a human-operated browser session with isolated test accounts;
-the current automation environment has not authenticated to Supabase in a real browser.
+Live browser acceptance still requires a reachable test panel and an authenticated browser session.
+The current automation environment has not authenticated to Supabase in a real browser.
