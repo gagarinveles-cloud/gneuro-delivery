@@ -24,6 +24,15 @@ class TestResultOutbox(unittest.TestCase):
             "lease_expires_at": lease,
         }
 
+    def test_exclusive_agent_process_lock(self):
+        other = ResultOutbox(self.outbox.state_dir)
+        self.outbox.acquire_instance_lock()
+        with self.assertRaisesRegex(OutboxError, "agent_already_running"):
+            other.acquire_instance_lock()
+        self.outbox.release_instance_lock()
+        other.acquire_instance_lock()
+        other.release_instance_lock()
+
     def test_round_trip_postgres_timestamptz(self):
         item = self.item()
         self.outbox.save(item)
