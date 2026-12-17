@@ -1,4 +1,5 @@
 import json
+import socket
 import urllib.error
 import urllib.request
 
@@ -39,8 +40,11 @@ class Api(object):
                 pass
             raise ApiError(code, message)
         except urllib.error.URLError as exc:
-            raise ApiError("network", str(exc.reason))
-        except TimeoutError as exc:
+            reason = exc.reason
+            if isinstance(reason, (TimeoutError, socket.timeout)):
+                raise ApiError("timeout", str(reason) or "request timed out")
+            raise ApiError("network", str(reason))
+        except (TimeoutError, socket.timeout) as exc:
             raise ApiError("timeout", str(exc) or "request timed out")
         if not raw.strip():
             return None
