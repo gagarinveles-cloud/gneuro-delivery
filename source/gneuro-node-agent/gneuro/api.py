@@ -40,6 +40,8 @@ class Api(object):
             raise ApiError(code, message)
         except urllib.error.URLError as exc:
             raise ApiError("network", str(exc.reason))
+        except TimeoutError as exc:
+            raise ApiError("timeout", str(exc) or "request timed out")
         if not raw.strip():
             return None
         try:
