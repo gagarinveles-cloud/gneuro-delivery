@@ -138,6 +138,24 @@ def main():
             raise CheckFailure("%s token resolved to role %r" % (expected_role, actual_role))
         print("PASS", expected_role + ": role claim matches")
 
+        diag_status, diag_payload = request(
+            base, key, token, "POST", "/rest/v1/rpc/gpneuro_http_role_diag", {}
+        )
+        expect_ok(expected_role + ": PostgREST role diagnostic", (diag_status, diag_payload))
+        diag = diag_payload[0] if isinstance(diag_payload, list) and diag_payload else diag_payload
+        if not isinstance(diag, dict):
+            raise CheckFailure(expected_role + ": role diagnostic returned an unexpected shape")
+        if diag.get("current_user") != "authenticated":
+            raise CheckFailure(
+                expected_role + ": PostgREST executed as DB role %r, expected 'authenticated'"
+                % diag.get("current_user")
+            )
+        if diag.get("nodes_select") is not False:
+            raise CheckFailure(
+                expected_role + ": authenticated unexpectedly has nodes SELECT privilege"
+            )
+        print("PASS", expected_role + ": DB role=authenticated; nodes SELECT privilege=false")
+
         expect_ok(expected_role + ": get_nodes", request(
             base, key, token, "POST", "/rest/v1/rpc/get_nodes", {}
         ))
