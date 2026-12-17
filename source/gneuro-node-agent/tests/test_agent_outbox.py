@@ -29,6 +29,7 @@ class FakeApi(object):
     def __init__(self):
         self.claims = 0
         self.finishes = 0
+        self.finish_args = []
         self.status = "running"
         self.fail_finish_once = False
         self.command = None
@@ -41,6 +42,7 @@ class FakeApi(object):
 
     def finish_command(self, *args):
         self.finishes += 1
+        self.finish_args.append(args)
         if self.fail_finish_once:
             self.fail_finish_once = False
             raise api_mod.ApiError("network", "response lost")
@@ -100,6 +102,9 @@ class TestAgentOutbox(unittest.TestCase):
             self.assertTrue(self.agent.poll_once())
         self.assertIsNone(self.agent.outbox.load())
         self.assertEqual(self.api.finishes, 1)
+        self.assertEqual(self.api.finish_args[0][2], "failed")
+        self.assertEqual(self.api.finish_args[0][3]["error"], "result_too_large")
+        self.assertEqual(self.api.finish_args[0][4], "RESULT_TOO_LARGE")
 
     def test_expired_lease_is_quarantined_without_reexecution(self):
         item = self.claim()
