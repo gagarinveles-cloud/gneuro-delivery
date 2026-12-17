@@ -3,6 +3,8 @@
 The agent is single-instance. The outbox stores one already-executed result
 until finish_command is acknowledged or its DB lease expires.
 """
+import errno
+import fcntl
 import hashlib
 import json
 import os
@@ -20,6 +22,48 @@ class ResultOutbox(object):
     def __init__(self, state_dir):
         self.state_dir = state_dir
         self.path = os.path.join(state_dir, "pending-result.json")
+        self.lock_path = os.path.join(state_dir, "agent.lock")
+        self._lock_fd = None
+
+    def acquire_instance_lock(self):
+        """Hold an advisory lock for the lifetime of this agent process."""
+        self._ensure_dir()
+        if self._lock_fd is not None:
+            return
+        flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            fd = os.open(self.lock_path, flags, 0o600)
+        except OSError as exc:
+            raise OutboxError("agent_lock_unavailable: %s" % exc)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode):
+                raise OutboxError("agent_lock_not_regular_file")
+            if hasattr(os, "getuid") and info.st_uid != os.getuid():
+                raise OutboxError("agent_lock_wrong_owner")
+            if stat.S_IMODE(info.st_mode) & 0o077:
+                raise OutboxError("agent_lock_permissions_too_open")
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as exc:
+                if exc.errno in (errno.EACCES, errno.EAGAIN):
+                    raise OutboxError("agent_already_running")
+                raise
+            self._lock_fd = fd
+            fd = None
+        finally:
+            if fd is not None:
+                os.close(fd)
+
+    def release_instance_lock(self):
+        if self._lock_fd is None:
+            return
+        fd, self._lock_fd = self._lock_fd, None
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
     def expired_path_for(self, item):
         command_id = str(item.get("command_id", ""))
         digest = hashlib.sha256(command_id.encode("utf-8")).hexdigest()[:20]
