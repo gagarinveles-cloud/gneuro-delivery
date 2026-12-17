@@ -72,7 +72,7 @@ Applied only to test project `qwommrrrgtxfkduzhwde`:
 
 - Removed the obsolete `mfa_required: false` response field from `get_my_role()`.
 - Removed AAL/auth-time reads and writes from `confirm_command()`.
-- Removed `aal` and `auth_time` from `command_confirmations), plus the AAL constraint.
+- Removed `aal` and `auth_time` from `command_confirmations`, plus the AAL constraint.
 - Removed `confirmation_aal` and `confirmation_auth_time` from `commands`.
 - Removed authentication-assurance metadata from command-confirmation audit payloads; command, fingerprint, actor and outcome audit trail remains.
 - Revoked direct EXECUTE from `PUBLIC`, `anon`, and `authenticated` on the private agent-message trigger helper. The trigger remains installed.
