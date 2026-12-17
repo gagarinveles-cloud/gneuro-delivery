@@ -71,6 +71,8 @@ def _post(url, payload, headers=None, timeout=TIMEOUT):
         raise AuthError("http_%s: %s" % (exc.code, detail))
     except urllib.error.URLError as exc:
         raise AuthError("network: %s" % exc.reason)
+    except TimeoutError as exc:
+        raise AuthError("timeout: %s" % (str(exc) or "request timed out"))
     try:
         return json.loads(raw)
     except ValueError:
