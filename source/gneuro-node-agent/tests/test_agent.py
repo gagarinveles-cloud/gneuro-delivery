@@ -10,6 +10,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from gneuro import api as api_mod  # noqa: E402
+from agent import Agent  # noqa: E402
 from gneuro import auth as auth_mod  # noqa: E402
 from gneuro import config as config_mod  # noqa: E402
 from gneuro import exec_allowlist  # noqa: E402
@@ -450,6 +451,39 @@ class TestLocalServer(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
+
+
+
+
+class TestAgentReliability(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        os.makedirs(os.path.join(self.tmp, "logs"), exist_ok=True)
+        self.agent = Agent(make_cfg(self.tmp))
+
+    def test_telemetry_failure_marks_cycle_failed_even_when_poll_succeeds(self):
+        self.agent.heartbeat = lambda: False
+        self.agent.poll_once = lambda: True
+        self.assertFalse(self.agent.run_cycle())
+
+    def test_poll_failure_marks_cycle_failed_when_telemetry_succeeds(self):
+        self.agent.heartbeat = lambda: True
+        self.agent.poll_once = lambda: False
+        self.assertFalse(self.agent.run_cycle())
+
+    def test_successful_cycle_requires_both_operations(self):
+        self.agent.heartbeat = lambda: True
+        self.agent.poll_once = lambda: True
+        self.assertTrue(self.agent.run_cycle())
+
+    def test_finish_failure_is_not_reported_as_success(self):
+        self.agent.api.finish_command = lambda *args: (_ for _ in ()).throw(
+            api_mod.ApiError("network", "offline")
+        )
+        self.assertFalse(self.agent.finish("command-id", "claim-token", "done", {}, None))
+
+    def test_invalid_claim_is_not_reported_as_handled(self):
+        self.assertFalse(self.agent.handle({"command": "logs_tail"}))
 
 
 if __name__ == "__main__":
