@@ -1,5 +1,6 @@
 import json
 import os
+import socket
 import stat
 import tempfile
 import time
@@ -70,8 +71,11 @@ def _post(url, payload, headers=None, timeout=TIMEOUT):
         detail = exc.read().decode("utf-8", "replace")[:400]
         raise AuthError("http_%s: %s" % (exc.code, detail))
     except urllib.error.URLError as exc:
-        raise AuthError("network: %s" % exc.reason)
-    except TimeoutError as exc:
+        reason = exc.reason
+        if isinstance(reason, (TimeoutError, socket.timeout)):
+            raise AuthError("timeout: %s" % (str(reason) or "request timed out"))
+        raise AuthError("network: %s" % reason)
+    except (TimeoutError, socket.timeout) as exc:
         raise AuthError("timeout: %s" % (str(exc) or "request timed out"))
     try:
         return json.loads(raw)
