@@ -20,15 +20,23 @@ Use only the three accounts created in the isolated test project:
 - Admin: `profi16a@gmail.com`
 - Owner: `gagarinveles@yandex.ru`
 
-Do not paste passwords, access tokens, or secret keys into chat, GitHub issues, shell history, or source files. Do not use production credentials. If authentication fails, check that each account can sign in to the test project and that email confirmation/MFA requirements are satisfied.
+Do not paste passwords, access tokens, or secret keys into chat, GitHub issues, shell history, or source files. Do not use production credentials.
 
-## Known remediation in the isolated test project
+## Known remediations in the isolated test project
+
+### Column-level SELECT grants
 
 The first live run exposed a PostgreSQL column-level privilege that a table-level privilege check did not detect. The `authenticated` role had no table-level SELECT on `public.nodes`, but did have SELECT on `id`, `name`, `enabled`, `created_at`, and `last_seen_at`. PostgREST therefore accepted direct SELECT and returned an empty array (the table had no rows); this was not an authorization denial.
 
 In the isolated test project only, those five column-level SELECT grants were revoked from `authenticated`. Follow-up checks confirmed both table-level SELECT and SELECT on each of the five columns are false. A temporary SECURITY INVOKER diagnostic RPC used to confirm the effective PostgREST database role was removed after diagnosis. No production project was changed.
 
-When investigating similar failures, check `has_column_privilege` / `information_schema.column_privileges` in addition to `has_table_privilege`. The HTTP matrix remains strict: empty HTTP 200 responses do not count as denial.
+### MFA scope
+
+The initial role resolver made every Admin/Owner role check depend on an AAL2 JWT. That unnecessarily blocked ordinary read-only operations such as `get_nodes` and `get_recent_commands`. In the isolated test project only, `gneuro_private.current_role()` now resolves the active database role based on the authenticated user and role expiry, without requiring MFA.
+
+MFA remains enforced explicitly by `gneuro_private.require_recent_mfa()` on critical operations, including role changes, access-agent changes, node registration/disablement, release approval, and command confirmation. This keeps read-only role checks simple without removing the second-factor gate from privileged actions. The matrix does not verify MFA or write paths.
+
+When investigating direct-table failures, check `has_column_privilege` / `information_schema.column_privileges` in addition to `has_table_privilege`. The HTTP matrix remains strict: empty HTTP 200 responses do not count as denial.
 
 ## What the matrix verifies
 
