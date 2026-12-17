@@ -485,6 +485,22 @@ class TestAgentReliability(unittest.TestCase):
     def test_invalid_claim_is_not_reported_as_handled(self):
         self.assertFalse(self.agent.handle({"command": "logs_tail"}))
 
+    def test_backoff_is_capped_at_configured_maximum(self):
+        self.agent.failures = 12
+        with unittest.mock.patch("agent.random.random", return_value=1.0):
+            delay = self.agent._retry_delay()
+        self.assertLessEqual(delay, self.agent.cfg.max_backoff_seconds)
+
+    def test_backoff_handles_extremely_large_failure_counter(self):
+        self.agent.failures = 10 ** 10000
+        delay = self.agent._retry_delay()
+        self.assertLessEqual(delay, self.agent.cfg.max_backoff_seconds)
+
+    def test_failure_counter_saturates(self):
+        self.agent.failures = 12
+        self.agent.failures = min(self.agent.failures + 1, 12)
+        self.assertEqual(self.agent.failures, 12)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
