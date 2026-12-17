@@ -29,6 +29,24 @@ The three existing test identities should be used for role acceptance. Credentia
 
 Until a reachable test panel and live browser session exist, mark live browser and Android WebView checks **BLOCKED / NOT RUN**, not passed.
 
+## Tablet deployment inspection — 2026-12-17 (fresh Termux output)
+
+The user supplied read-only diagnostics from the Teclast M50:
+
+- `GET http://127.0.0.1:8000/health` returned healthy for `gneuro-android-node`.
+- `GET /admin-v1/` returned HTTP 200 and HTML. The static directory exists at `~/gneuro/server/static/admin-v1`.
+- The live `main.py` imports `static_handler_patch`, calls `static_handler_patch.monkeypatch(GNeuroHandler, .../static/admin-v1)`, and binds `HTTPServer` to `127.0.0.1:8000`. Thus a static-handler module is wired into the live API entry point; this supersedes the earlier assumption that no handler was integrated.
+- `HEAD /admin-v1/` returned HTTP 501. The actual tablet copy of `static_handler_patch.py` has not yet been inspected, so its implementation cannot be assumed to match the reviewed repository candidate (which implements GET and HEAD).
+- The live tablet `app.js` is approximately 52 KB and contains the production Supabase URL `ngqrbtmlqjoffnvgstcq`. This is not safe for test acceptance.
+- The reviewed repository candidate `source/gneuro-admin-v1/static/admin-v1/app.js` is approximately 37.5 KB and defaults the setup URL to the isolated test project `qwommrrrgtxfkduzhwde`; its source does not contain the production project URL. The live tablet bundle therefore differs from the current reviewed candidate.
+- `~/gneuro/server/admin_proxy.py` exists and defines a separate loopback HTTP server on port 8765 protected by the `GNEURO_GATE` path prefix. Its process state was not established: Android's `ps -A -o PID,ARGS` invocation failed due unsupported format syntax, and the socket listing was blocked by Android permissions.
+- Historical handoff records a temporary Cloudflare Quick Tunnel at `https://diary-serial-crown-phil.trycloudflare.com`, launched in tmux session `gneuro-cloudflared` and targeting `http://127.0.0.1:8000` (not port 8765). The URL was temporary and may have expired; no current reachability has been verified. No protected `GNEURO_GATE` value/path is available in the recorded history.
+- The Firecrawl hosted browser inspection was not run because the connected account had no credits. No browser login or external reachability test is claimed.
+
+### Immediate safety decision
+
+Do not authenticate through the currently installed tablet bundle while it points to production. Do not expose a new tunnel, change bind addresses, or alter production. The next local check must compare the tablet's actual handler and Git worktree with the reviewed candidate, then perform a backup-preserving static asset replacement with the test-project candidate only after confirming the local source and rollback path. The current `main.py` already serves `/admin-v1/`; do not reinstall or modify its handler merely to make GET work.
+
 ## Live-browser acceptance
 
 1. Open the Admin Panel in a clean browser profile; verify the project setup screen appears.
