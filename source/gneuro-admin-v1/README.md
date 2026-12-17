@@ -17,4 +17,4 @@ This source tree was extracted from the delivered deployment archive and modifie
 - The static handler patch must only be integrated after confirming the actual server bind address, request handler and deployment path. Do not patch the live server by assumption.
 
 ## Current acceptance status
-Static tests and CI are necessary but not sufficient. Live browser/Auth/MFA flows and Android WebView acceptance are still required. Do not merge or deploy this candidate until those gates are passed.
+Static tests and CI are necessary but not sufficient. Live password-login/Auth and Android WebView acceptance are still required. Do not merge or deploy this candidate until those gates are passed.
