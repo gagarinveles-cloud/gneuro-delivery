@@ -89,3 +89,28 @@ Verification after the changes:
 - Supabase Advisor also reports leaked-password protection disabled. This is separate from MFA and remains an open Auth hardening item; it was not changed during this database-only pass.
 
 The SQL applied is recorded in `mfa-cleanup-and-default-privileges.sql`. This is a test-project remediation record, not authorization to apply it to production. CI run #102 passed on branch head `26f16f8da298ddf12b70f67ab293059f75e969d2` (46 Node Agent tests, 26 Admin Panel/HTTP/static-handler tests, JavaScript syntax, Python compilation, shell syntax and both installer regression suites). Re-run the live HTTP role matrix after pulling the branch because the `get_my_role()` response shape changed.
+
+
+## Follow-up RPC / Edge Function review (2026-12-17, isolated test project)
+
+Additional live catalog review:
+
+- All 16 public tables have RLS enabled; no table grants SELECT/INSERT/UPDATE/DELETE to `anon`. `authenticated` has SELECT on 11 tables only; direct INSERT/UPDATE/DELETE grants are absent across all 16. Mutations are mediated by RPCs.
+- All 37 SECURITY DEFINER functions have empty `search_path` and are owned by `postgres`. No public-schema function grants EXECUTE to `anon`. The 30 public SECURITY DEFINER endpoints exposed to `authenticated` have body-level role/owner/access-agent/node-agent or caller/command binding checks. Five remaining functions are not SECURITY DEFINER; 42 total functions were catalogued across `public` and `gneuro_private`.
+- Private helpers `has_role` and `is_node_agent` are EXECUTE-granted to authenticated because RLS policies invoke them. Other private helpers are not directly executable by authenticated/anon. The private schema itself has no USAGE for anon and is not in the exposed API schema list.
+- No application function definitions or public table columns contain MFA/AAL/TOTP/auth_time enforcement or metadata.
+- Table checks validate telemetry percentages (0–100), battery temperature (-40–120°C), nonnegative uptime, service status/name/PID; RPCs bind incoming metrics/status to the node whose `agent_user_id=auth.uid()`, enforce payload allowlists and rate limits. Service status reports also require the service key to be owner-allowlisted.
+- No public views were found in this project schema.
+- The four RLS-without-policy tables remain intentionally service/RPC-only; direct client grants are absent. Do not add blanket policies.
+
+### Active isolated OIDC POC Edge Function
+The test project has one active function `gpneuro-oidc-poc` (version 24) with `verify_jwt=false`. Its source serves public discovery/JWKS and has a test-only mint endpoint:
+- Mint requires a server-side secret of at least 32 characters and constant-time comparison; accepts only company IDs A/B; minted ES256 tokens expire in 120 seconds.
+- CORS is wildcard; there is no durable rate limit on mint requests.
+- This function and its A/B identities/table are strictly a test POC. Do not reuse the signing key, issuer, wildcard CORS, or mint endpoint in production. Before production, remove the POC endpoint/function or replace it with a real identity provider, origin restrictions, durable rate limiting and key rotation.
+- The function was inspected, not disabled; it remains active for the existing isolated tests.
+
+### Open hardening items
+- Supabase Auth leaked-password protection remains disabled; separate from MFA, enable through Auth configuration before production.
+- Supabase-managed `supabase_admin` default ACLs in `public` still show default grants to client roles. The project's application DDL is currently owned by `postgres`, whose `public` default privileges were tightened. Do not alter Supabase-managed role defaults without confirming platform impact; ensure future app migrations run under the hardened owner and recheck ACLs after migrations.
+- Firecrawl connected-app credits were exhausted during the changelog refresh; no current changelog confirmation was available in this pass.
