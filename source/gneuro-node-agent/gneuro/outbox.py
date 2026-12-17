@@ -8,6 +8,7 @@ import os
 import stat
 import tempfile
 import time
+from datetime import datetime
 
 
 class OutboxError(Exception):
@@ -53,9 +54,23 @@ class ResultOutbox(object):
             raise OutboxError("outbox_invalid_schema")
         if item["status"] not in ("done", "failed") or not isinstance(item["result"], dict):
             raise OutboxError("outbox_invalid_payload")
-        if not isinstance(item["lease_expires_at"], (int, float)):
-            raise OutboxError("outbox_invalid_lease")
+        self.lease_expiry(item)
         return item
+
+    @staticmethod
+    def lease_expiry(item):
+        value = item.get("lease_expires_at")
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return float(value)
+        if isinstance(value, str):
+            try:
+                parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            except ValueError:
+                raise OutboxError("outbox_invalid_lease")
+            if parsed.tzinfo is None or parsed.utcoffset() is None:
+                raise OutboxError("outbox_lease_must_be_timezone_aware")
+            return parsed.timestamp()
+        raise OutboxError("outbox_invalid_lease")
 
     def save(self, item):
         self._ensure_dir()
