@@ -133,28 +133,35 @@ class Agent(object):
 
     # --- цикл ---
 
+    def _retry_delay(self):
+        # Ограничиваем показатель до вычисления степени: длительный outage
+        # не должен создавать гигантское целое и нагружать интерпретатор.
+        exponent = min(max(self.failures, 0), 12)
+        base = min(
+            self.cfg.max_backoff_seconds,
+            max(self.cfg.poll_interval_seconds, 2 ** exponent),
+        )
+        jitter = random.random() * min(5.0, base * 0.2)
+        return min(self.cfg.max_backoff_seconds, base + jitter)
+
     def run_forever(self):
         LOG.info("agent started, poll=%ss node=%s", self.cfg.poll_interval_seconds, self.cfg.node_id)
         while True:
             try:
                 ok = self.run_cycle()
-                self.failures = 0 if ok else self.failures + 1
+                self.failures = 0 if ok else min(self.failures + 1, 12)
                 delay = self.cfg.poll_interval_seconds
             except auth_mod.AuthError as exc:
                 LOG.error("auth error: %s", redact.redact(str(exc)))
-                self.failures += 1
+                self.failures = min(self.failures + 1, 12)
                 delay = 0
             except Exception:  # noqa: BLE001
                 LOG.exception("loop error")
-                self.failures += 1
+                self.failures = min(self.failures + 1, 12)
                 delay = 0
 
             if self.failures:
-                delay = min(
-                    self.cfg.max_backoff_seconds,
-                    max(self.cfg.poll_interval_seconds, 2 ** self.failures),
-                )
-                delay += random.random() * min(5.0, delay * 0.2)
+                delay = self._retry_delay()
             LOG.debug("sleeping %.1fs (failures=%d)", delay, self.failures)
             time.sleep(delay)
 
