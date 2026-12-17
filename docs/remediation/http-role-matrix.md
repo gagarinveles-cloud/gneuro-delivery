@@ -30,11 +30,13 @@ The first live run exposed a PostgreSQL column-level privilege that a table-leve
 
 In the isolated test project only, those five column-level SELECT grants were revoked from `authenticated`. Follow-up checks confirmed both table-level SELECT and SELECT on each of the five columns are false. A temporary SECURITY INVOKER diagnostic RPC used to confirm the effective PostgREST database role was removed after diagnosis. No production project was changed.
 
-### MFA scope
+### Password-only authentication
 
-The initial role resolver made every Admin/Owner role check depend on an AAL2 JWT. That unnecessarily blocked ordinary read-only operations such as `get_nodes` and `get_recent_commands`. In the isolated test project only, `gneuro_private.current_role()` now resolves the active database role based on the authenticated user and role expiry, without requiring MFA.
+The product authentication policy is email + password only. MFA, TOTP enrollment/challenges, AAL2 checks, and recent-MFA gates are not part of the application.
 
-MFA remains enforced explicitly by `gneuro_private.require_recent_mfa()` on critical operations, including role changes, access-agent changes, node registration/disablement, release approval, and command confirmation. This keeps read-only role checks simple without removing the second-factor gate from privileged actions. The matrix does not verify MFA or write paths.
+In the isolated test project, all calls to `gneuro_private.require_recent_mfa()` were removed from privileged RPCs and the guard function was dropped. Command confirmation policies were renamed from `admin_mfa` / `owner_mfa` to `admin_confirm` / `owner_confirm`: the user must still explicitly review and confirm a dangerous command, but no second factor is requested. Role checks, ownership checks, RLS, audit logging, command fingerprints, expiry, and allowlists remain active.
+
+This is a deliberate security trade-off: password compromise can now authorize actions allowed to that account's role. Use unique strong passwords, limit Admin accounts, and retain role separation and audit monitoring. No production Supabase project has been changed.
 
 When investigating direct-table failures, check `has_column_privilege` / `information_schema.column_privileges` in addition to `has_table_privilege`. The HTTP matrix remains strict: empty HTTP 200 responses do not count as denial.
 
@@ -47,4 +49,4 @@ When investigating direct-table failures, check `has_column_privilege` / `inform
 - Viewer and Admin are denied `get_access_agents`; Owner is allowed.
 - Authorization denial must be HTTP 401 or 403. HTTP 400/404 fail the test because they can indicate malformed or missing API objects.
 
-The script is read-only. It does not test command execution, MFA elevation, or write paths. A complete pass is required before this blocker can be marked closed.
+The script is read-only. It does not test command execution or write paths. A complete pass is required before this blocker can be marked closed.
