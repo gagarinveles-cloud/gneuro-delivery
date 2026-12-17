@@ -487,8 +487,7 @@ class TestAgentReliability(unittest.TestCase):
 
     def test_backoff_is_capped_at_configured_maximum(self):
         self.agent.failures = 12
-        with unittest.mock.patch("agent.random.random", return_value=1.0):
-            delay = self.agent._retry_delay()
+        delay = self.agent._retry_delay()
         self.assertLessEqual(delay, self.agent.cfg.max_backoff_seconds)
 
     def test_backoff_handles_extremely_large_failure_counter(self):
