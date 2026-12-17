@@ -73,8 +73,7 @@ class Agent(object):
         if not isinstance(claimed, dict):
             LOG.error("claim returned unexpected type: %s" % type(claimed).__name__)
             return False
-        self.handle(claimed)
-        return True
+        return self.handle(claimed)
 
     def handle(self, claimed):
         command_id = claimed.get("command_id")
@@ -84,7 +83,7 @@ class Agent(object):
 
         if not command_id or not claim_token:
             LOG.error("claim missing command_id/claim_token; ignoring")
-            return
+            return False
 
         LOG.info("claimed %s (%s)", command, command_id)
         started = time.time()
@@ -93,9 +92,9 @@ class Agent(object):
             result = sanitize(result)
             result["agent_version"] = __import__("gneuro").__version__
             result["duration_ms"] = int((time.time() - started) * 1000)
-            self.finish(command_id, claim_token, "done", result, None)
+            return self.finish(command_id, claim_token, "done", result, None)
         except exec_allowlist.CommandError as exc:
-            self.finish(
+            return self.finish(
                 command_id,
                 claim_token,
                 "failed",
@@ -104,7 +103,7 @@ class Agent(object):
             )
         except Exception as exc:  # noqa: BLE001 — агент не должен падать на одной команде
             LOG.exception("unexpected failure while executing %s", command)
-            self.finish(
+            return self.finish(
                 command_id,
                 claim_token,
                 "failed",
@@ -116,6 +115,7 @@ class Agent(object):
         try:
             self.api.finish_command(command_id, claim_token, status, result, error_code)
             LOG.info("finished %s as %s", command_id, status)
+            return True
         except api_mod.ApiError as exc:
             LOG.error(
                 "finish_command rejected for %s: %s %s",
@@ -123,6 +123,13 @@ class Agent(object):
                 exc.code,
                 redact.redact(exc.message),
             )
+            return False
+
+    def run_cycle(self):
+        """Выполняет heartbeat и polling; любая ошибка связи учитывается для backoff."""
+        telemetry_ok = self.heartbeat()
+        poll_ok = self.poll_once()
+        return telemetry_ok and poll_ok
 
     # --- цикл ---
 
@@ -130,8 +137,7 @@ class Agent(object):
         LOG.info("agent started, poll=%ss node=%s", self.cfg.poll_interval_seconds, self.cfg.node_id)
         while True:
             try:
-                self.heartbeat()
-                ok = self.poll_once()
+                ok = self.run_cycle()
                 self.failures = 0 if ok else self.failures + 1
                 delay = self.cfg.poll_interval_seconds
             except auth_mod.AuthError as exc:
@@ -223,9 +229,7 @@ def main(argv=None):
 
     agent = Agent(cfg)
     if args.command == "once":
-        agent.heartbeat()
-        agent.poll_once()
-        return 0
+        return 0 if agent.run_cycle() else 1
 
     agent.run_forever()
     return 0
