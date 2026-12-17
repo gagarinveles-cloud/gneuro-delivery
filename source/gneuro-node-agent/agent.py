@@ -8,6 +8,7 @@
 """
 
 import argparse
+import json
 import logging
 import os
 import random
@@ -118,6 +119,14 @@ class Agent(object):
             "lease_expires_at": claimed.get("lease_expires_at"),
         }
         try:
+            encoded = json.dumps(item, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            if len(encoded) > 60000:
+                item["status"] = "failed"
+                item["result"] = {
+                    "error": "result_too_large",
+                    "serialized_bytes": len(encoded),
+                }
+                item["error_code"] = "RESULT_TOO_LARGE"
             self.outbox.save(item)
         except (OutboxError, OSError, TypeError, ValueError) as exc:
             LOG.error("could not persist command result: %s", redact.redact(str(exc)))
