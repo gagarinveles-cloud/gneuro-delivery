@@ -7,6 +7,7 @@
   'use strict';
 
   var CFG_KEY = 'gneuro.admin.cfg.v1';
+  var TEST_PROJECT_URL = 'https://qwommrrrgtxfkduzhwde.supabase.co';
   var sb = null;
   var state = {
     cfg: null,
@@ -130,8 +131,13 @@
   /* ---------------- auth flow ---------------- */
   function boot() {
     state.cfg = loadCfg();
+    // Test-build safety lock: never restore or connect to a non-test Supabase project.
+    if (state.cfg && state.cfg.url !== TEST_PROJECT_URL) {
+      clearCfg();
+      state.cfg = null;
+    }
     if (!state.cfg || !state.cfg.url || !state.cfg.key) {
-      $('setupUrl').value = 'https://qwommrrrgtxfkduzhwde.supabase.co';
+      $('setupUrl').value = TEST_PROJECT_URL;
       showScreen('setup');
       return;
     }
@@ -858,8 +864,8 @@
       var url = ($('setupUrl').value || '').trim().replace(/\/+$/, '');
       var key = ($('setupKey').value || '').trim();
       errBox('setupErr', '');
-      if (!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url)) {
-        errBox('setupErr', 'URL должен иметь вид https://<ref>.supabase.co (без слэша на конце).');
+      if (url !== TEST_PROJECT_URL) {
+        errBox('setupErr', 'Эта тестовая сборка разрешает подключение только к изолированному тестовому Supabase: ' + TEST_PROJECT_URL);
         return;
       }
       if (!isPublicSupabaseKey(key)) {
