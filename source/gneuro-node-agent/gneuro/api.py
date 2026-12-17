@@ -76,6 +76,10 @@ class Api(object):
         """claim_next_command(p_node uuid) RETURNS jsonb|null"""
         return self.rpc("claim_next_command", {"p_node": self.cfg.node_id})
 
+    def get_command_status(self, command_id):
+        """get_command_status(p_command_id uuid) RETURNS jsonb."""
+        return self.rpc("get_command_status", {"p_command_id": command_id})
+
     def finish_command(self, command_id, claim_token, status, result, error_code=None):
         """finish_command(p_command_id uuid, p_claim_token uuid, p_status text,
         p_result jsonb, p_error_code text) RETURNS void"""
