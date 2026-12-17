@@ -62,3 +62,30 @@ The read-only HTTP matrix found that `get_audit_events` returned HTTP 200 with a
 PostgREST maps PostgreSQL SQLSTATE `42501` (`insufficient_privilege`) to HTTP 403 for authenticated requests and HTTP 401 for unauthenticated requests. A plain PL/pgSQL `RAISE EXCEPTION 'forbidden'` defaults to `P0001`, which PostgREST maps to HTTP 400. This caused the next matrix failure after the audit RPC correction: some role guards raised the default exception code.
 
 In the isolated test project, all public RPC guards using the authorization messages `owner_required`, `admin_required`, `insufficient_role`, `agent_channel_access_required`, `not_authenticated`, and `forbidden` were normalized to `USING ERRCODE = '42501'`. Business/input validation errors retain their own default behavior. This is a batch correction, not a change to the matrix's expected statuses. Production was not modified.
+
+
+## Follow-up database security audit (isolated test project, 2026-12-17)
+
+The read-only catalog review found and remediated leftover MFA/AAL metadata. Password-only authentication remains the product policy; dangerous-command confirmation is still an explicit application action, with role checks and fingerprint validation.
+
+Applied only to test project `qwommrrrgtxfkduzhwde`:
+
+- Removed the obsolete `mfa_required: false` response field from `get_my_role()`.
+- Removed AAL/auth-time reads and writes from `confirm_command()`.
+- Removed `aal` and `auth_time` from `command_confirmations), plus the AAL constraint.
+- Removed `confirmation_aal` and `confirmation_auth_time` from `commands`.
+- Removed authentication-assurance metadata from command-confirmation audit payloads; command, fingerprint, actor and outcome audit trail remains.
+- Revoked direct EXECUTE from `PUBLIC`, `anon`, and `authenticated` on the private agent-message trigger helper. The trigger remains installed.
+- Hardened default privileges for objects created by `postgres` in exposed schema `public`: future tables, sequences and functions no longer receive automatic grants to `anon`, `authenticated`, or `service_role`. Existing explicit grants are unchanged. Supabase-managed `supabase_admin` defaults were not modified.
+
+Verification after the changes:
+
+- 16/16 public tables have RLS enabled.
+- No MFA/AAL/auth-time/TOTP references remain in application database function definitions or public table columns.
+- No public-schema function is executable by `anon`.
+- The trigger helper no longer grants EXECUTE to public client roles.
+- Existing user-facing SECURITY DEFINER RPCs remain executable by `authenticated`; their bodies contain role, access-agent, node-agent, or per-user node-binding checks. These are deliberate API entry points, not a blanket grant to arbitrary functions. Supabase Advisor still reports 30 generic SECURITY DEFINER warnings because it does not prove the internal authorization logic. Each RPC must remain covered by role/agent-specific tests and code review.
+- Four tables (`access_agents`, `agent_messages`, `command_confirmations`, `commands`) intentionally have RLS enabled with no direct policies and no direct `authenticated` SELECT grants; access is mediated through guarded RPCs. Do not add broad policies just to silence the INFO lint.
+- Supabase Advisor also reports leaked-password protection disabled. This is separate from MFA and remains an open Auth hardening item; it was not changed during this database-only pass.
+
+The SQL applied is recorded in `mfa-cleanup-and-default-privileges.sql`. This is a test-project remediation record, not authorization to apply it to production. Re-run the HTTP role matrix after pulling the branch because the `get_my_role()` response shape changed.
