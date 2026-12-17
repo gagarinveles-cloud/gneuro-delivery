@@ -40,11 +40,13 @@ class BrowserAuthFlowContractTests(unittest.TestCase):
         self.assertIn('id="loginPass" type="password" autocomplete="current-password"', MARKUP)
         self.assertIn('id="loginBtn"', MARKUP)
 
-    def test_no_service_role_or_server_secret_in_browser_auth_config(self):
+    def test_browser_rejects_privileged_keys_without_misclassifying_warning_text(self):
         self.assertIn("isPublicSupabaseKey(key)", SOURCE)
         self.assertIn("sb_publishable_", SOURCE)
         self.assertIn("key.indexOf('sb_secret_') === 0", SOURCE)
-        self.assertNotIn("service_role", MARKUP.lower())
+        # The UI is expected to warn users not to use this key; mentioning its name is safe.
+        self.assertIn("service_role", MARKUP.lower())
+        self.assertNotIn("service_role", SOURCE.lower())
 
 
 if __name__ == "__main__":
