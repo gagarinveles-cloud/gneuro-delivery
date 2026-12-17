@@ -900,7 +900,6 @@
       if (e.key === 'Enter') $('loginBtn').click();
     });
 
-    $('mfaOut').onclick = logout;
     $('logout').onclick = logout;
     $('refresh').onclick = function () { loadRole().then(render); };
 
