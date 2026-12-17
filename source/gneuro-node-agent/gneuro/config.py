@@ -62,9 +62,6 @@ class Config(object):
         self.email = data["email"].strip()
         self.password = data["password"]
         self.node_id = data["node_id"].strip()
-        if (data.get("totp_secret") or "").strip():
-            raise ConfigError("totp_secret_must_not_be_stored_on_node")
-        self.totp_secret = None
 
         self.poll_interval_seconds = int(data.get("poll_interval_seconds", 10))
         self.max_backoff_seconds = int(data.get("max_backoff_seconds", 120))
