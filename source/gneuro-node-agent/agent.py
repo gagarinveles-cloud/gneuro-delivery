@@ -309,7 +309,11 @@ def main(argv=None):
     if args.command == "selftest":
         return selftest(cfg)
 
-    agent = Agent(cfg)
+    try:
+        agent = Agent(cfg)
+    except OutboxError as exc:
+        LOG.error("agent startup blocked: %s", exc)
+        return 3
     if args.command == "once":
         return 0 if agent.run_cycle() else 1
 
