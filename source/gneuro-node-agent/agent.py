@@ -50,6 +50,7 @@ class Agent(object):
         self.auth = auth_mod.Auth(cfg)
         self.api = api_mod.Api(cfg, self.auth)
         self.outbox = ResultOutbox(cfg.state_dir)
+        self.outbox.acquire_instance_lock()
         self.failures = 0
 
     # --- один цикл ---
