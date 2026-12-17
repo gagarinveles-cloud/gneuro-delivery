@@ -50,3 +50,8 @@ When investigating direct-table failures, check `has_column_privilege` / `inform
 - Authorization denial must be HTTP 401 or 403. HTTP 400/404 fail the test because they can indicate malformed or missing API objects.
 
 The script is read-only. It does not test command execution or write paths. A complete pass is required before this blocker can be marked closed.
+
+
+### Audit RPC authorization correction (isolated test project)
+
+The read-only HTTP matrix found that `get_audit_events` returned HTTP 200 with an empty set for Viewer. The previous SQL-language function filtered rows with `WHERE gneuro_private.has_role('admin')`; a non-admin therefore received an empty result rather than an authorization error. In the isolated test project only, the RPC was changed to PL/pgSQL and now checks `auth.uid()` and the minimum `admin` role before querying. Unauthorized calls raise SQLSTATE `42501`, which PostgREST maps to HTTP 403. The successful Admin path retains the 90-day cap and 500-row maximum. The matrix must be rerun to verify the live HTTP behavior; the SQL definition alone is not proof of end-to-end success.
