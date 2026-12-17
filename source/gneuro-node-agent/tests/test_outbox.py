@@ -33,6 +33,16 @@ class TestResultOutbox(unittest.TestCase):
         other.acquire_instance_lock()
         other.release_instance_lock()
 
+    def test_lock_rejects_symlink(self):
+        os.makedirs(self.outbox.state_dir, mode=0o700)
+        target = os.path.join(self.tmp, "lock-target")
+        with open(target, "w", encoding="utf-8") as handle:
+            handle.write("not a lock")
+        os.chmod(target, 0o600)
+        os.symlink(target, self.outbox.lock_path)
+        with self.assertRaises(OutboxError):
+            self.outbox.acquire_instance_lock()
+
     def test_round_trip_postgres_timestamptz(self):
         item = self.item()
         self.outbox.save(item)
