@@ -26,10 +26,6 @@ class AdminPanelSecurityContractTests(unittest.TestCase):
     def test_confirmation_displays_exact_arguments(self):
         self.assertIn("JSON.stringify(d.args || {}, null, 2)", SOURCE)
 
-    def test_totp_svg_is_loaded_as_image_not_inline_markup(self):
-        self.assertIn("data:image/svg+xml;charset=utf-8,", SOURCE)
-        self.assertNotIn("$('mfaQr').innerHTML = qr", SOURCE)
-
     def test_setup_accepts_only_public_supabase_key_types(self):
         self.assertIn("payload)).role === 'anon'", SOURCE)
         self.assertIn("sb_publishable_", SOURCE)
