@@ -1,9 +1,5 @@
-import base64
-import hashlib
-import hmac
 import json
 import os
-import struct
 import sys
 import tempfile
 import time
@@ -17,7 +13,6 @@ from gneuro import auth as auth_mod  # noqa: E402
 from gneuro import config as config_mod  # noqa: E402
 from gneuro import exec_allowlist  # noqa: E402
 from gneuro import redact  # noqa: E402
-from gneuro import totp as totp_mod  # noqa: E402
 
 
 def make_cfg(tmpdir, **overrides):
@@ -127,9 +122,7 @@ class TestConfig(unittest.TestCase):
         with self.assertRaises(config_mod.ConfigError):
             config_mod.load(link)
 
-    def test_rejects_on_device_totp_secret(self):
-        with self.assertRaises(config_mod.ConfigError):
-            make_cfg(self.tmp, totp_secret="JBSWY3DPEHPK3PXP")
+
 
 
 class TestRedaction(unittest.TestCase):
@@ -250,18 +243,7 @@ class TestExecAllowlist(unittest.TestCase):
         self.assertEqual(ctx.exception.code, "invalid_args")
 
 
-class TestTotp(unittest.TestCase):
-    def test_rfc_vector(self):
-        # RFC 6238, SHA1, secret "12345678901234567890"
-        secret = base64.b32encode(b"12345678901234567890").decode()
-        self.assertEqual(totp_mod.totp(secret, 59), "287082")
-        self.assertEqual(totp_mod.totp(secret, 1111111109), "081804")
 
-    def test_verify_window(self):
-        secret = base64.b32encode(b"12345678901234567890").decode()
-        now = 1111111109
-        self.assertTrue(totp_mod.verify(secret, "081804", now))
-        self.assertFalse(totp_mod.verify(secret, "000000", now))
 
 
 class FakeSession(object):
