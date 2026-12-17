@@ -22,6 +22,14 @@ Use only the three accounts created in the isolated test project:
 
 Do not paste passwords, access tokens, or secret keys into chat, GitHub issues, shell history, or source files. Do not use production credentials. If authentication fails, check that each account can sign in to the test project and that email confirmation/MFA requirements are satisfied.
 
+## Known remediation in the isolated test project
+
+The first live run exposed a PostgreSQL column-level privilege that a table-level privilege check did not detect. The `authenticated` role had no table-level SELECT on `public.nodes`, but did have SELECT on `id`, `name`, `enabled`, `created_at`, and `last_seen_at`. PostgREST therefore accepted direct SELECT and returned an empty array (the table had no rows); this was not an authorization denial.
+
+In the isolated test project only, those five column-level SELECT grants were revoked from `authenticated`. Follow-up checks confirmed both table-level SELECT and SELECT on each of the five columns are false. A temporary SECURITY INVOKER diagnostic RPC used to confirm the effective PostgREST database role was removed after diagnosis. No production project was changed.
+
+When investigating similar failures, check `has_column_privilege` / `information_schema.column_privileges` in addition to `has_table_privilege`. The HTTP matrix remains strict: empty HTTP 200 responses do not count as denial.
+
 ## What the matrix verifies
 
 - Each token resolves to its expected role through `get_my_role`.
