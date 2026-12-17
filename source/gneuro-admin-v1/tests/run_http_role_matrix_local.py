@@ -4,6 +4,7 @@
 Only the isolated GP-neuro test project is allowed. Passwords and tokens are
 never written to disk or printed. Use this from a trusted local Termux shell.
 """
+import base64
 import getpass
 import json
 import os
@@ -15,6 +16,25 @@ import urllib.request
 
 BASE = "https://qwommrrrgtxfkduzhwde.supabase.co"
 TIMEOUT = 20
+
+
+def validate_publishable_key(key):
+    """Accept only a modern publishable key or a legacy anon JWT."""
+    if key.startswith("sb_secret_"):
+        raise RuntimeError("Secret/service-role keys are forbidden; use a publishable/anon key.")
+    if key.startswith("sb_publishable_"):
+        return
+    parts = key.split(".")
+    if len(parts) == 3:
+        try:
+            payload = parts[1] + "=" * (-len(parts[1]) % 4)
+            claims = json.loads(base64.urlsafe_b64decode(payload.encode("ascii")))
+        except (ValueError, UnicodeError, json.JSONDecodeError):
+            claims = {}
+        if claims.get("role") == "anon":
+            return
+        raise RuntimeError("JWT API key must have role=anon; service_role and user tokens are forbidden.")
+    raise RuntimeError("Unrecognized API key format; use sb_publishable_... or legacy anon JWT.")
 
 
 def password_token(base, key, email, password):
@@ -46,6 +66,7 @@ def main():
     key = getpass.getpass("Supabase publishable/anon key (input hidden): ").strip()
     if not key:
         raise RuntimeError("API key is required.")
+    validate_publishable_key(key)
     env = os.environ.copy()
     env["SUPABASE_URL"] = BASE
     env["SUPABASE_PUBLISHABLE_KEY"] = key
