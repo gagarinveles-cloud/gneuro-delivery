@@ -120,7 +120,9 @@ class TestAgentOutbox(unittest.TestCase):
         with patch("agent.exec_allowlist.execute", side_effect=AssertionError("must not execute")):
             self.assertTrue(self.agent.poll_once())
         self.assertIsNone(self.agent.outbox.load())
-        self.assertTrue(os.path.isfile(self.agent.outbox.expired_path))
+        self.assertTrue(os.path.isfile(self.agent.outbox.expired_path_for({
+            "command_id": item["command_id"],
+        })))
         self.assertEqual(self.api.finishes, 0)
 
 
