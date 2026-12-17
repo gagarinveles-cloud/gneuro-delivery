@@ -16,6 +16,7 @@ from gneuro import auth as auth_mod  # noqa: E402
 from gneuro import config as config_mod  # noqa: E402
 from gneuro import exec_allowlist  # noqa: E402
 from gneuro import redact  # noqa: E402
+from gneuro.outbox import OutboxError  # noqa: E402
 
 
 def make_cfg(tmpdir, **overrides):
@@ -299,6 +300,13 @@ class TestApi(unittest.TestCase):
         self.assertIn("p_services", payload)
         self.assertNotIn("p_payload", payload)
 
+    def test_get_command_status_arg_names(self):
+        client = api_mod.Api(self.cfg, FakeAuth(), self._opener({"status": "done"}))
+        result = client.get_command_status("c0ffee00-0000-0000-0000-000000000001")
+        self.assertEqual(result, {"status": "done"})
+        self.assertTrue(self.calls[0][0].endswith("/rest/v1/rpc/get_command_status"))
+        self.assertEqual(self.calls[0][1], {"p_command_id": "c0ffee00-0000-0000-0000-000000000001"})
+
     def test_finish_command_arg_names(self):
         client = api_mod.Api(self.cfg, FakeAuth(), self._opener(None))
         client.finish_command(
@@ -474,6 +482,13 @@ class TestAgentReliability(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         os.makedirs(os.path.join(self.tmp, "logs"), exist_ok=True)
         self.agent = Agent(make_cfg(self.tmp))
+
+    def tearDown(self):
+        self.agent.outbox.release_instance_lock()
+
+    def test_second_agent_process_is_rejected(self):
+        with self.assertRaisesRegex(OutboxError, "agent_already_running"):
+            Agent(self.agent.cfg)
 
     def test_telemetry_failure_marks_cycle_failed_even_when_poll_succeeds(self):
         self.agent.heartbeat = lambda: False
