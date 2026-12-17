@@ -5,6 +5,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -338,6 +339,13 @@ class TestApi(unittest.TestCase):
             client.claim_next_command()
         self.assertEqual(fake.refreshes, 0)
 
+    def test_http_timeout_is_classified(self):
+        client = api_mod.Api(self.cfg, FakeAuth())
+        with patch("gneuro.api.urllib.request.urlopen", side_effect=TimeoutError("slow")):
+            with self.assertRaises(api_mod.ApiError) as ctx:
+                client._http("https://example.invalid", {}, {})
+        self.assertEqual(ctx.exception.code, "timeout")
+
 
 class TestAuthTokens(unittest.TestCase):
     def setUp(self):
@@ -402,6 +410,12 @@ class TestAuthTokens(unittest.TestCase):
         auth = auth_mod.Auth(self.cfg, opener=lambda *a, **k: {})
         with self.assertRaises(auth_mod.AuthError):
             auth.sign_in()
+
+    def test_auth_timeout_is_classified(self):
+        with patch("gneuro.auth.urllib.request.urlopen", side_effect=TimeoutError("slow")):
+            with self.assertRaises(auth_mod.AuthError) as ctx:
+                auth_mod._post("https://example.invalid", {})
+        self.assertIn("timeout", str(ctx.exception))
 
 
 class TestLocalServer(unittest.TestCase):
