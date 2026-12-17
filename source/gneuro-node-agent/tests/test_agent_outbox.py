@@ -58,6 +58,9 @@ class TestAgentOutbox(unittest.TestCase):
         self.api = FakeApi()
         self.agent.api = self.api
 
+    def tearDown(self):
+        self.agent.outbox.release_instance_lock()
+
     def claim(self):
         return {
             "command_id": "11111111-2222-3333-4444-555555555555",
@@ -78,6 +81,7 @@ class TestAgentOutbox(unittest.TestCase):
         self.assertIsNotNone(self.agent.outbox.load())
         self.assertEqual(self.api.claims, 1)
 
+        self.agent.outbox.release_instance_lock()
         restarted = Agent(make_cfg(self.tmp))
         restarted.api = self.api
         with patch("agent.exec_allowlist.execute", side_effect=AssertionError("must not re-execute")):
