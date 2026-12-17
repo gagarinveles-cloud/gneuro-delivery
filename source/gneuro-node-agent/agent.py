@@ -20,6 +20,7 @@ from gneuro import config as config_mod
 from gneuro import exec_allowlist
 from gneuro import redact
 from gneuro import telemetry
+from gneuro.outbox import OutboxError, ResultOutbox
 
 LOG = logging.getLogger("gneuro-agent")
 
@@ -47,6 +48,7 @@ class Agent(object):
         self.cfg = cfg
         self.auth = auth_mod.Auth(cfg)
         self.api = api_mod.Api(cfg, self.auth)
+        self.outbox = ResultOutbox(cfg.state_dir)
         self.failures = 0
 
     # --- один цикл ---
@@ -62,6 +64,8 @@ class Agent(object):
             return False
 
     def poll_once(self):
+        if not self.flush_outbox():
+            return False
         try:
             claimed = self.api.claim_next_command()
         except api_mod.ApiError as exc:
@@ -92,24 +96,85 @@ class Agent(object):
             result = sanitize(result)
             result["agent_version"] = __import__("gneuro").__version__
             result["duration_ms"] = int((time.time() - started) * 1000)
-            return self.finish(command_id, claim_token, "done", result, None)
+            return self.queue_finish(claimed, "done", result, None)
         except exec_allowlist.CommandError as exc:
-            return self.finish(
-                command_id,
-                claim_token,
-                "failed",
-                {"error": exc.code},
-                exc.code[:100],
+            return self.queue_finish(
+                claimed, "failed", {"error": exc.code}, exc.code[:100]
             )
-        except Exception as exc:  # noqa: BLE001 — агент не должен падать на одной команде
+        except Exception:  # noqa: BLE001 — агент не должен падать на одной команде
             LOG.exception("unexpected failure while executing %s", command)
-            return self.finish(
-                command_id,
-                claim_token,
-                "failed",
-                {"error": "agent_internal_error"},
+            return self.queue_finish(
+                claimed, "failed", {"error": "agent_internal_error"},
                 "agent_internal_error",
             )
+
+    def queue_finish(self, claimed, status, result, error_code):
+        item = {
+            "command_id": claimed.get("command_id"),
+            "claim_token": claimed.get("claim_token"),
+            "status": status,
+            "result": sanitize(result),
+            "error_code": error_code,
+            "lease_expires_at": claimed.get("lease_expires_at"),
+        }
+        try:
+            self.outbox.save(item)
+        except (OutboxError, OSError, TypeError, ValueError) as exc:
+            LOG.error("could not persist command result: %s", redact.redact(str(exc)))
+            return False
+        return self.flush_outbox()
+
+    def flush_outbox(self):
+        try:
+            item = self.outbox.load()
+        except OutboxError as exc:
+            LOG.error("pending result outbox is unsafe or corrupt: %s", exc)
+            return False
+        if item is None:
+            return True
+
+        expired = self.outbox.lease_expiry(item) <= time.time()
+        if not expired:
+            try:
+                self.api.finish_command(
+                    item["command_id"], item["claim_token"], item["status"],
+                    item["result"], item.get("error_code"),
+                )
+                self.outbox.clear()
+                LOG.info("finished pending command %s", item["command_id"])
+                return True
+            except api_mod.ApiError as exc:
+                LOG.warning(
+                    "finish acknowledgement uncertain for %s: %s",
+                    item["command_id"], exc.code,
+                )
+
+        try:
+            state = self.api.get_command_status(item["command_id"])
+        except api_mod.ApiError as exc:
+            if expired:
+                self.outbox.quarantine_expired(item)
+                LOG.error(
+                    "lease expired; status unavailable, result quarantined: %s",
+                    exc.code,
+                )
+                return True
+            LOG.warning("cannot reconcile pending result: %s", exc.code)
+            return False
+
+        status = state.get("status") if isinstance(state, dict) else None
+        if status == item["status"] and status in ("done", "failed"):
+            self.outbox.clear()
+            LOG.info("database confirms command %s is %s", item["command_id"], status)
+            return True
+        if status in ("done", "failed", "interrupted", "expired", "cancelled") or expired:
+            self.outbox.quarantine_expired(item)
+            LOG.warning(
+                "pending result for %s quarantined; database status=%s",
+                item["command_id"], status,
+            )
+            return True
+        return False
 
     def finish(self, command_id, claim_token, status, result, error_code):
         try:
