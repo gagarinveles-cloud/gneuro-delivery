@@ -93,6 +93,14 @@ class TestAgentOutbox(unittest.TestCase):
         self.assertIsNone(self.agent.outbox.load())
         self.assertEqual(self.api.finishes, 1)
 
+    def test_oversized_result_is_replaced_with_bounded_failure_receipt(self):
+        self.api.command = self.claim()
+        large = {"tail": ["x" * 70000]}
+        with patch("agent.exec_allowlist.execute", return_value=large):
+            self.assertTrue(self.agent.poll_once())
+        self.assertIsNone(self.agent.outbox.load())
+        self.assertEqual(self.api.finishes, 1)
+
     def test_expired_lease_is_quarantined_without_reexecution(self):
         item = self.claim()
         item["lease_expires_at"] = "2000-01-01T00:00:00Z"
