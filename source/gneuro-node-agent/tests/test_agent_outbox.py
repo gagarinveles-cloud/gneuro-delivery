@@ -89,6 +89,7 @@ class TestAgentOutbox(unittest.TestCase):
         self.assertEqual(len(executions), 1)
         self.assertIsNone(restarted.outbox.load())
         self.assertEqual(self.api.claims, 2)
+        restarted.outbox.release_instance_lock()
 
     def test_lost_finish_response_reconciles_terminal_status(self):
         self.api.command = self.claim()
