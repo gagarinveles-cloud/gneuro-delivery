@@ -95,10 +95,18 @@ def expect_denied(label, result):
     status, payload = result
     if not is_authorization_denial(result):
         code = payload.get("code") if isinstance(payload, dict) else None
+        shape = type(payload).__name__
+        detail = ""
+        if isinstance(payload, list):
+            detail = " rows=%d" % len(payload)
+            if payload and isinstance(payload[0], dict):
+                detail += " columns=%s" % ",".join(sorted(payload[0].keys()))
+        elif isinstance(payload, dict):
+            detail = " response_keys=%s" % ",".join(sorted(payload.keys()))
         raise CheckFailure(
-            "%s expected HTTP 401/403 authorization denial, got HTTP %d (code=%r); "
-            "404/400 are not accepted because they can hide missing tables/RPCs"
-            % (label, status, code)
+            "%s expected HTTP 401/403 authorization denial, got HTTP %d (code=%r, body_type=%s%s); "
+            "response values are intentionally omitted. 404/400 are not accepted because they can hide missing tables/RPCs"
+            % (label, status, code, shape, detail)
         )
     print("PASS", label, "(HTTP %d)" % status)
 
