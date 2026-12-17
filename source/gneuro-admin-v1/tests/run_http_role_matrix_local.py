@@ -37,6 +37,19 @@ def validate_publishable_key(key):
     raise RuntimeError("Unrecognized API key format; use sb_publishable_... or legacy anon JWT.")
 
 
+def access_token_role(token):
+    """Read only the non-secret PostgREST role claim from the access token."""
+    parts = token.split(".")
+    if len(parts) != 3:
+        raise RuntimeError("Auth returned an access token with an unexpected format.")
+    try:
+        payload = parts[1] + "=" * (-len(parts[1]) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(payload.encode("ascii")))
+    except (ValueError, UnicodeError, json.JSONDecodeError):
+        raise RuntimeError("Could not safely inspect the access-token role claim.")
+    return claims.get("role")
+
+
 def password_token(base, key, email, password):
     url = base + "/auth/v1/token?grant_type=password"
     body = json.dumps({"email": email, "password": password}).encode("utf-8")
@@ -83,7 +96,10 @@ def main():
             raise RuntimeError("Email and password are required for all three accounts.")
         env[variable] = password_token(BASE, key, email, password)
         del password
-        print(variable.replace("JWT_", "") + ": authenticated; token kept in memory.")
+        token_role = access_token_role(env[variable])
+        if token_role != "authenticated":
+            raise RuntimeError(variable.replace("JWT_", "") + " access token has unexpected PostgREST role %r; expected 'authenticated'." % token_role)
+        print(variable.replace("JWT_", "") + ": authenticated; PostgREST role=authenticated; token kept in memory.")
 
     matrix = Path(__file__).with_name("http_role_matrix.py")
     if not matrix.is_file():
