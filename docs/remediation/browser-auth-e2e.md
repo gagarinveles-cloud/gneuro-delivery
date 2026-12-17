@@ -12,6 +12,21 @@ Never run this checklist against production without explicit authorization.
 Use pre-created test users for viewer, admin, and owner. Do not place credentials,
 access tokens, publishable keys, or recovery codes in test logs or repository files.
 
+## Execution readiness — checked 2026-12-17
+
+The checklist is prepared, but a real run cannot start yet:
+
+- No confirmed URL for a deployed Admin Panel connected to the isolated test project is recorded.
+- The Admin Panel source in this repository is a review candidate, not a deployed build.
+- The static handler patch is not integrated into the live Android server.
+- No verified set of isolated viewer/admin/owner test accounts is recorded.
+
+Do not substitute the previously used unrelated application/server URL. Do not point the candidate at production. The first live-run prerequisite is a reachable staging/test Admin Panel URL served from the reviewed candidate and explicitly configured for project `qwommrrrgtxfkduzhwde`.
+
+The test accounts must be created in the isolated test project and assigned the three intended roles. Credentials must be entered only into the live browser session; never commit them, paste passwords or JWTs into chat, or include them in logs.
+
+Until those prerequisites exist, mark live browser and Android WebView checks **BLOCKED / NOT RUN**, not passed.
+
 ## Live-browser acceptance
 
 1. Open the Admin Panel in a clean browser profile; verify the project setup screen appears.
