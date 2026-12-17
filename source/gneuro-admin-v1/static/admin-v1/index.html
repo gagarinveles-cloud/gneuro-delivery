@@ -41,25 +41,6 @@
   </div>
 </div>
 
-<!-- ============ MFA ============ -->
-<div id="mfa" class="screen hidden">
-  <div class="auth-card">
-    <div class="brand"><span class="dot"></span> G-NEURO <small>Server Admin v1</small></div>
-    <h1 id="mfaTitle">Двухфакторная проверка</h1>
-    <p class="muted" id="mfaSub"></p>
-    <div id="mfaEnroll" class="hidden">
-      <div id="mfaQr" class="qr"></div>
-      <label>Секрет (если QR не читается)</label>
-      <code id="mfaSecret" class="secret"></code>
-    </div>
-    <label>Код из приложения-аутентификатора</label>
-    <input id="mfaCode" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000">
-    <button id="mfaBtn" class="btn primary">Подтвердить</button>
-    <div id="mfaErr" class="err hidden"></div>
-    <button id="mfaOut" class="btn link">Выйти</button>
-  </div>
-</div>
-
 <!-- ============ APP ============ -->
 <div id="app" class="shell hidden">
   <aside class="side">
@@ -78,7 +59,6 @@
       <div class="who"><span id="whoEmail" class="ellipsis"></span></div>
       <div class="badges">
         <span id="roleBadge" class="badge">—</span>
-        <span id="mfaBadge" class="badge">—</span>
       </div>
       <button id="logout" class="btn link small">Выйти</button>
     </div>
