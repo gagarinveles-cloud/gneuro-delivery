@@ -2,29 +2,33 @@
 
 This is a read-only acceptance harness for the isolated test Supabase project. It does not create users, write rows, or print JWTs.
 
-Run from a trusted local shell after securely obtaining current access tokens for the three test users. Do not paste tokens into chat, GitHub issues, shell history, or source files.
+## Run from Termux
 
-Required environment variables:
-- SUPABASE_URL
-- SUPABASE_PUBLISHABLE_KEY
-- JWT_VIEWER
-- JWT_ADMIN
-- JWT_OWNER
-
-Example (values are placeholders; use a private shell and do not commit them):
+From the repository root, update the branch and run:
 
 ```bash
-export SUPABASE_URL='https://<test-project-ref>.supabase.co'
-export SUPABASE_PUBLISHABLE_KEY='<publishable-key>'
-read -rsp 'Viewer access token: ' JWT_VIEWER; echo; export JWT_VIEWER
-read -rsp 'Admin access token: ' JWT_ADMIN; echo; export JWT_ADMIN
-read -rsp 'Owner access token: ' JWT_OWNER; echo; export JWT_OWNER
-python3 source/gneuro-admin-v1/tests/http_role_matrix.py
-unset JWT_VIEWER JWT_ADMIN JWT_OWNER SUPABASE_PUBLISHABLE_KEY
+git fetch origin
+git checkout audit/node-agent-source-v1-20261216
+git pull --ff-only
+python3 source/gneuro-admin-v1/tests/run_http_role_matrix_local.py
 ```
 
-The script is hard-pinned to the isolated test project `qwommrrrgtxfkduzhwde.supabase.co`; production and other Supabase project URLs are rejected. It verifies get_my_role, viewer-readable node/command RPCs, denial of direct SELECT on restricted tables, viewer denial/admin access to audit RPC, and owner-only access-agent RPC. Authorization denials must be HTTP 401 or 403. HTTP 400/404 are deliberately rejected: those can indicate a missing or unexposed table/RPC and must not be mistaken for successful authorization enforcement.
+The helper is pinned to the isolated test project `qwommrrrgtxfkduzhwde.supabase.co`. It prompts for the publishable/anon API key, then for the email and password of the Viewer, Admin, and Owner test accounts. Password entry is hidden. It obtains short-lived access tokens in memory, passes them to the read-only matrix process, and does not write them to files or print them. The helper rejects secret/service-role keys and accepts only a modern `sb_publishable_...` key or a legacy JWT API key whose decoded role is `anon`.
 
-The script does not test command execution, MFA elevation, or write paths. It is read-only.
+Use only the three accounts created in the isolated test project:
+- Viewer: `gagarinveles@gmail.com`
+- Admin: `profi16a@gmail.com`
+- Owner: `gagarinveles@yandex.ru`
 
-Only use tokens from the test project qwommrrrgtxfkduzhwde. Do not use production tokens.
+Do not paste passwords, access tokens, or secret keys into chat, GitHub issues, shell history, or source files. Do not use production credentials. If authentication fails, check that each account can sign in to the test project and that email confirmation/MFA requirements are satisfied.
+
+## What the matrix verifies
+
+- Each token resolves to its expected role through `get_my_role`.
+- All three roles can call the viewer-readable `get_nodes` and `get_recent_commands` RPCs.
+- Direct SELECT on `nodes`, `commands`, and `agent_messages` is denied.
+- Viewer is denied `get_audit_events`; Admin is allowed.
+- Viewer and Admin are denied `get_access_agents`; Owner is allowed.
+- Authorization denial must be HTTP 401 or 403. HTTP 400/404 fail the test because they can indicate malformed or missing API objects.
+
+The script is read-only. It does not test command execution, MFA elevation, or write paths. A complete pass is required before this blocker can be marked closed.
