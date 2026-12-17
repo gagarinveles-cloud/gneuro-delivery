@@ -3,6 +3,7 @@
 The agent is single-instance. The outbox stores one already-executed result
 until finish_command is acknowledged or its DB lease expires.
 """
+import hashlib
 import json
 import os
 import stat
@@ -19,7 +20,10 @@ class ResultOutbox(object):
     def __init__(self, state_dir):
         self.state_dir = state_dir
         self.path = os.path.join(state_dir, "pending-result.json")
-        self.expired_path = os.path.join(state_dir, "expired-result.json")
+    def expired_path_for(self, item):
+        command_id = str(item.get("command_id", ""))
+        digest = hashlib.sha256(command_id.encode("utf-8")).hexdigest()[:20]
+        return os.path.join(self.state_dir, "expired-result-%s.json" % digest)
 
     def _ensure_dir(self):
         os.makedirs(self.state_dir, mode=0o700, exist_ok=True)
@@ -118,7 +122,7 @@ class ResultOutbox(object):
                 json.dump(item, handle, ensure_ascii=False, separators=(",", ":"))
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(tmp, self.expired_path)
+            os.replace(tmp, self.expired_path_for(item))
             self.clear()
         finally:
             if fd is not None:
