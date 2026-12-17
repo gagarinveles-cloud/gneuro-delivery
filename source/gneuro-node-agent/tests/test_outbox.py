@@ -65,7 +65,7 @@ class TestResultOutbox(unittest.TestCase):
         self.outbox.save(item)
         self.outbox.quarantine_expired(item)
         self.assertIsNone(self.outbox.load())
-        self.assertTrue(os.path.isfile(self.outbox.expired_path))
+        self.assertTrue(os.path.isfile(self.outbox.expired_path_for(item)))
 
 
 if __name__ == "__main__":
