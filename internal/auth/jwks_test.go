@@ -24,7 +24,8 @@ func TestJWKSLoadsP256VerificationKey(t *testing.T) {
 		"y": base64.RawURLEncoding.EncodeToString(key.Y.FillBytes(make([]byte, 32))),
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"keys": []any{jwk}})
+		futureKey := map[string]string{"kty": "OKP", "kid": "future-ed25519", "alg": "EdDSA", "use": "sig", "crv": "Ed25519"}
+		_ = json.NewEncoder(w).Encode(map[string]any{"keys": []any{futureKey, jwk}})
 	}))
 	defer server.Close()
 
