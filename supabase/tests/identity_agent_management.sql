@@ -94,6 +94,18 @@ BEGIN
   PERFORM set_config('test.node_id',v_node::text,true);
   PERFORM set_config('test.service_id',v_service::text,true);
 
+  PERFORM set_config('app.principal_id',v_agent::text,true);
+  PERFORM set_config('app.scopes','["audit:write"]',true);
+  PERFORM audit.record_event(NULL,NULL,'test.agent.audit','agent_test',v_agent,
+    'recorded',gen_random_uuid(),NULL,'{"source":"identity_test"}'::jsonb);
+  PERFORM gneuro_private.append_audit_source_event(
+    current_setting('test.tenant_id')::uuid,NULL,NULL,v_agent,
+    'test.agent.source_audit','agent_test',v_agent,'recorded',gen_random_uuid(),NULL,
+    'knowledge','ingestion_jobs',gen_random_uuid(),'{"source":"identity_test"}'::jsonb,clock_timestamp()
+  );
+  PERFORM set_config('app.principal_id',current_setting('test.owner_id'),true);
+  PERFORM set_config('app.scopes','[]',true);
+
   v_persona := agents.create_persona('identity-test-persona','Identity Test Persona','Acceptance fixture');
   v_draft := agents.create_persona_version(v_persona,'prompt://identity-test/v1','{"tone":"precise","language":"ru"}'::jsonb);
   BEGIN
@@ -225,6 +237,12 @@ DO $audit_and_privileges$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM audit.audit_events WHERE action='principal.created') THEN
     RAISE EXCEPTION 'principal creation was not audited';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM audit.audit_events WHERE action='test.agent.audit' AND actor_type='agent') THEN
+    RAISE EXCEPTION 'audit.record_event did not derive agent actor_type';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM audit.audit_events WHERE action='test.agent.source_audit' AND actor_type='agent') THEN
+    RAISE EXCEPTION 'source audit helper did not derive agent actor_type';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM audit.audit_events WHERE action='credential.issued') THEN
     RAISE EXCEPTION 'credential issuance was not audited';
