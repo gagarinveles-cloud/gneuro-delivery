@@ -340,7 +340,10 @@ ALTER TABLE identity.legacy_source_map FORCE ROW LEVEL SECURITY;
 
 CREATE POLICY tenants_runtime_select ON core.tenants
   FOR SELECT TO gpneuro_api
-  USING (id = gneuro_private.api_current_tenant_id());
+  USING (
+    id = gneuro_private.api_current_tenant_id()
+    AND gneuro_private.api_has_tenant_role('viewer')
+  );
 
 CREATE POLICY projects_runtime_select ON core.projects
   FOR SELECT TO gpneuro_api
