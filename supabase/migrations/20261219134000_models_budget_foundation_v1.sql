@@ -690,129 +690,7 @@ BEGIN
   IF NOT gneuro_private.api_has_tenant_role('owner') THEN
     RAISE EXCEPTION 'only tenant owner may register providers' USING ERRCODE='42501';
   END IF;
-  IF p_provider_key IS NULL OR p_provider_key !~ '^[a-z0-9][a-z0-9._-]{0,63}
-BEFORE INSERT ON models.routing_decisions
-FOR EACH ROW EXECUTE FUNCTION gneuro_private.set_model_actor();
-CREATE TRIGGER routing_decisions_immutable
-BEFORE UPDATE OR DELETE ON models.routing_decisions
-FOR EACH ROW EXECUTE FUNCTION gneuro_private.reject_append_only_mutation();
-
-CREATE TRIGGER model_calls_set_actor
-BEFORE INSERT ON models.model_calls
-FOR EACH ROW EXECUTE FUNCTION gneuro_private.set_model_actor();
-CREATE TRIGGER model_calls_immutable
-BEFORE UPDATE OR DELETE ON models.model_calls
-FOR EACH ROW EXECUTE FUNCTION gneuro_private.reject_append_only_mutation();
-
-CREATE TRIGGER usage_ledger_set_actor
-BEFORE INSERT ON models.usage_ledger
-FOR EACH ROW EXECUTE FUNCTION gneuro_private.set_model_actor();
-CREATE TRIGGER usage_ledger_immutable
-BEFORE UPDATE OR DELETE ON models.usage_ledger
-FOR EACH ROW EXECUTE FUNCTION gneuro_private.reject_append_only_mutation();
-
-ALTER TABLE models.model_providers ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.model_providers FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.model_catalog ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.model_catalog FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.model_profiles ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.model_profiles FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.routing_policies ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.routing_policies FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.budget_policies ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.budget_policies FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.budget_accounts ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.budget_accounts FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.budget_reservations ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.budget_reservations FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.routing_decisions ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.routing_decisions FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.model_calls ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.model_calls FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.usage_ledger ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.usage_ledger FORCE ROW LEVEL SECURITY;
-
-CREATE POLICY model_providers_runtime_select ON models.model_providers
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (gneuro_private.api_has_tenant_role('viewer') OR gneuro_private.api_has_scope('models:call')));
-CREATE POLICY model_catalog_runtime_select ON models.model_catalog
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (gneuro_private.api_has_tenant_role('viewer') OR gneuro_private.api_has_scope('models:call')));
-CREATE POLICY model_profiles_runtime_select ON models.model_profiles
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (gneuro_private.api_has_tenant_role('viewer') OR gneuro_private.api_has_scope('models:call')));
-CREATE POLICY routing_policies_runtime_select ON models.routing_policies
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (gneuro_private.api_has_tenant_role('admin') OR gneuro_private.api_has_scope('models:call')));
-CREATE POLICY budget_policies_runtime_select ON models.budget_policies
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id() AND gneuro_private.api_has_tenant_role('admin'));
-CREATE POLICY budget_accounts_runtime_select ON models.budget_accounts
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id() AND gneuro_private.api_has_tenant_role('admin'));
-CREATE POLICY budget_reservations_runtime_select ON models.budget_reservations
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (principal_id=gneuro_private.api_current_principal_id() OR gneuro_private.api_has_tenant_role('admin')));
-CREATE POLICY routing_decisions_runtime_select ON models.routing_decisions
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (actor_principal_id=gneuro_private.api_current_principal_id() OR gneuro_private.api_has_tenant_role('admin')));
-CREATE POLICY model_calls_runtime_select ON models.model_calls
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (actor_principal_id=gneuro_private.api_current_principal_id() OR gneuro_private.api_has_tenant_role('admin')));
-CREATE POLICY usage_ledger_runtime_select ON models.usage_ledger
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (actor_principal_id=gneuro_private.api_current_principal_id() OR gneuro_private.api_has_tenant_role('admin')));
-
-REVOKE ALL ON ALL TABLES IN SCHEMA models FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON ALL SEQUENCES IN SCHEMA models FROM PUBLIC,anon,authenticated,service_role;
-GRANT SELECT ON ALL TABLES IN SCHEMA models TO gpneuro_api;
-
-REVOKE ALL ON FUNCTION gneuro_private.set_model_actor() FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION models.set_budget_policy(numeric,numeric) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION models.register_provider(text,text,text) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION models.register_model(uuid,text,integer,numeric,numeric,jsonb,boolean) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION models.register_model_profile(text,uuid,jsonb,integer,boolean) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION models.create_routing_policy(text,integer,jsonb) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION models.activate_routing_policy(text,integer) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION models.reserve_budget(uuid,uuid,uuid,numeric,text,integer) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION models.release_budget(uuid) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION models.record_model_call(uuid,bigint,bigint,numeric,bigint,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION models.record_routing_decision(uuid,uuid,text,integer,uuid,text,numeric,boolean,uuid) FROM PUBLIC,anon,authenticated,service_role;
-
-GRANT EXECUTE ON FUNCTION models.set_budget_policy(numeric,numeric) TO gpneuro_api;
-GRANT EXECUTE ON FUNCTION models.register_provider(text,text,text) TO gpneuro_api;
-GRANT EXECUTE ON FUNCTION models.register_model(uuid,text,integer,numeric,numeric,jsonb,boolean) TO gpneuro_api;
-GRANT EXECUTE ON FUNCTION models.register_model_profile(text,uuid,jsonb,integer,boolean) TO gpneuro_api;
-GRANT EXECUTE ON FUNCTION models.create_routing_policy(text,integer,jsonb) TO gpneuro_api;
-GRANT EXECUTE ON FUNCTION models.activate_routing_policy(text,integer) TO gpneuro_api;
-GRANT EXECUTE ON FUNCTION models.reserve_budget(uuid,uuid,uuid,numeric,text,integer) TO gpneuro_api;
-GRANT EXECUTE ON FUNCTION models.release_budget(uuid) TO gpneuro_api;
-GRANT EXECUTE ON FUNCTION models.record_model_call(uuid,bigint,bigint,numeric,bigint,text,uuid) TO gpneuro_api;
-GRANT EXECUTE ON FUNCTION models.record_routing_decision(uuid,uuid,text,integer,uuid,text,numeric,boolean,uuid) TO gpneuro_api;
-
-INSERT INTO models.budget_policies (tenant_id,currency,hard_limit,reserve_floor,updated_by_principal_id)
-SELECT t.id,'USD',15.000000,5.000000,rb.principal_id
-FROM core.tenants t
-JOIN identity.role_bindings rb
-  ON rb.tenant_id=t.id AND rb.role_key='owner' AND rb.revoked_at IS NULL
-WHERE t.tenant_key='gp-neuro'
-ON CONFLICT (tenant_id) DO NOTHING;
-
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA models
-  REVOKE ALL ON TABLES FROM PUBLIC,anon,authenticated,service_role;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA models
-  REVOKE ALL ON SEQUENCES FROM PUBLIC,anon,authenticated,service_role;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA models
-  REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC,anon,authenticated,service_role;
-
+  IF p_provider_key IS NULL OR p_provider_key !~ '^[a-z0-9][a-z0-9._-]{0,63}$'
      OR p_display_name IS NULL OR length(p_display_name) NOT BETWEEN 1 AND 128
      OR p_status NOT IN ('active','disabled') THEN
     RAISE EXCEPTION 'invalid provider definition' USING ERRCODE='22023';
@@ -889,119 +767,7 @@ BEGIN
   IF NOT gneuro_private.api_has_tenant_role('owner') THEN
     RAISE EXCEPTION 'only tenant owner may register model profiles' USING ERRCODE='42501';
   END IF;
-  IF p_profile_key IS NULL OR p_profile_key !~ '^[a-z0-9][a-z0-9._-]{0,63}
-BEFORE INSERT ON models.routing_decisions
-FOR EACH ROW EXECUTE FUNCTION gneuro_private.set_model_actor();
-CREATE TRIGGER routing_decisions_immutable
-BEFORE UPDATE OR DELETE ON models.routing_decisions
-FOR EACH ROW EXECUTE FUNCTION gneuro_private.reject_append_only_mutation();
-
-CREATE TRIGGER model_calls_set_actor
-BEFORE INSERT ON models.model_calls
-FOR EACH ROW EXECUTE FUNCTION gneuro_private.set_model_actor();
-CREATE TRIGGER model_calls_immutable
-BEFORE UPDATE OR DELETE ON models.model_calls
-FOR EACH ROW EXECUTE FUNCTION gneuro_private.reject_append_only_mutation();
-
-CREATE TRIGGER usage_ledger_set_actor
-BEFORE INSERT ON models.usage_ledger
-FOR EACH ROW EXECUTE FUNCTION gneuro_private.set_model_actor();
-CREATE TRIGGER usage_ledger_immutable
-BEFORE UPDATE OR DELETE ON models.usage_ledger
-FOR EACH ROW EXECUTE FUNCTION gneuro_private.reject_append_only_mutation();
-
-ALTER TABLE models.model_providers ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.model_providers FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.model_catalog ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.model_catalog FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.model_profiles ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.model_profiles FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.routing_policies ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.routing_policies FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.budget_policies ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.budget_policies FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.budget_accounts ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.budget_accounts FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.budget_reservations ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.budget_reservations FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.routing_decisions ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.routing_decisions FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.model_calls ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.model_calls FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.usage_ledger ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.usage_ledger FORCE ROW LEVEL SECURITY;
-
-CREATE POLICY model_providers_runtime_select ON models.model_providers
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (gneuro_private.api_has_tenant_role('viewer') OR gneuro_private.api_has_scope('models:call')));
-CREATE POLICY model_catalog_runtime_select ON models.model_catalog
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (gneuro_private.api_has_tenant_role('viewer') OR gneuro_private.api_has_scope('models:call')));
-CREATE POLICY model_profiles_runtime_select ON models.model_profiles
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (gneuro_private.api_has_tenant_role('viewer') OR gneuro_private.api_has_scope('models:call')));
-CREATE POLICY routing_policies_runtime_select ON models.routing_policies
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (gneuro_private.api_has_tenant_role('admin') OR gneuro_private.api_has_scope('models:call')));
-CREATE POLICY budget_policies_runtime_select ON models.budget_policies
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id() AND gneuro_private.api_has_tenant_role('admin'));
-CREATE POLICY budget_accounts_runtime_select ON models.budget_accounts
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id() AND gneuro_private.api_has_tenant_role('admin'));
-CREATE POLICY budget_reservations_runtime_select ON models.budget_reservations
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (principal_id=gneuro_private.api_current_principal_id() OR gneuro_private.api_has_tenant_role('admin')));
-CREATE POLICY routing_decisions_runtime_select ON models.routing_decisions
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (actor_principal_id=gneuro_private.api_current_principal_id() OR gneuro_private.api_has_tenant_role('admin')));
-CREATE POLICY model_calls_runtime_select ON models.model_calls
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (actor_principal_id=gneuro_private.api_current_principal_id() OR gneuro_private.api_has_tenant_role('admin')));
-CREATE POLICY usage_ledger_runtime_select ON models.usage_ledger
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (actor_principal_id=gneuro_private.api_current_principal_id() OR gneuro_private.api_has_tenant_role('admin')));
-
-REVOKE ALL ON ALL TABLES IN SCHEMA models FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON ALL SEQUENCES IN SCHEMA models FROM PUBLIC,anon,authenticated,service_role;
-GRANT SELECT ON ALL TABLES IN SCHEMA models TO gpneuro_api;
-
-REVOKE ALL ON FUNCTION gneuro_private.set_model_actor() FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION models.set_budget_policy(numeric,numeric) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION models.reserve_budget(uuid,uuid,uuid,numeric,text,integer) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION models.release_budget(uuid) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION models.record_model_call(uuid,bigint,bigint,numeric,bigint,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION models.record_routing_decision(uuid,uuid,text,integer,uuid,text,numeric,boolean,uuid) FROM PUBLIC,anon,authenticated,service_role;
-
-GRANT EXECUTE ON FUNCTION models.set_budget_policy(numeric,numeric) TO gpneuro_api;
-GRANT EXECUTE ON FUNCTION models.reserve_budget(uuid,uuid,uuid,numeric,text,integer) TO gpneuro_api;
-GRANT EXECUTE ON FUNCTION models.release_budget(uuid) TO gpneuro_api;
-GRANT EXECUTE ON FUNCTION models.record_model_call(uuid,bigint,bigint,numeric,bigint,text,uuid) TO gpneuro_api;
-GRANT EXECUTE ON FUNCTION models.record_routing_decision(uuid,uuid,text,integer,uuid,text,numeric,boolean,uuid) TO gpneuro_api;
-
-INSERT INTO models.budget_policies (tenant_id,currency,hard_limit,reserve_floor,updated_by_principal_id)
-SELECT t.id,'USD',15.000000,5.000000,rb.principal_id
-FROM core.tenants t
-JOIN identity.role_bindings rb
-  ON rb.tenant_id=t.id AND rb.role_key='owner' AND rb.revoked_at IS NULL
-WHERE t.tenant_key='gp-neuro'
-ON CONFLICT (tenant_id) DO NOTHING;
-
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA models
-  REVOKE ALL ON TABLES FROM PUBLIC,anon,authenticated,service_role;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA models
-  REVOKE ALL ON SEQUENCES FROM PUBLIC,anon,authenticated,service_role;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA models
-  REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC,anon,authenticated,service_role;
-
+  IF p_profile_key IS NULL OR p_profile_key !~ '^[a-z0-9][a-z0-9._-]{0,63}$'
      OR p_parameters IS NULL OR jsonb_typeof(p_parameters)<>'object'
      OR p_max_output_tokens NOT BETWEEN 1 AND 131072 OR p_enabled IS NULL THEN
     RAISE EXCEPTION 'invalid model profile definition' USING ERRCODE='22023';
@@ -1043,119 +809,7 @@ BEGIN
   IF NOT gneuro_private.api_has_tenant_role('owner') THEN
     RAISE EXCEPTION 'only tenant owner may create routing policies' USING ERRCODE='42501';
   END IF;
-  IF p_policy_key IS NULL OR p_policy_key !~ '^[a-z0-9][a-z0-9._-]{0,63}
-BEFORE INSERT ON models.routing_decisions
-FOR EACH ROW EXECUTE FUNCTION gneuro_private.set_model_actor();
-CREATE TRIGGER routing_decisions_immutable
-BEFORE UPDATE OR DELETE ON models.routing_decisions
-FOR EACH ROW EXECUTE FUNCTION gneuro_private.reject_append_only_mutation();
-
-CREATE TRIGGER model_calls_set_actor
-BEFORE INSERT ON models.model_calls
-FOR EACH ROW EXECUTE FUNCTION gneuro_private.set_model_actor();
-CREATE TRIGGER model_calls_immutable
-BEFORE UPDATE OR DELETE ON models.model_calls
-FOR EACH ROW EXECUTE FUNCTION gneuro_private.reject_append_only_mutation();
-
-CREATE TRIGGER usage_ledger_set_actor
-BEFORE INSERT ON models.usage_ledger
-FOR EACH ROW EXECUTE FUNCTION gneuro_private.set_model_actor();
-CREATE TRIGGER usage_ledger_immutable
-BEFORE UPDATE OR DELETE ON models.usage_ledger
-FOR EACH ROW EXECUTE FUNCTION gneuro_private.reject_append_only_mutation();
-
-ALTER TABLE models.model_providers ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.model_providers FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.model_catalog ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.model_catalog FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.model_profiles ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.model_profiles FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.routing_policies ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.routing_policies FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.budget_policies ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.budget_policies FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.budget_accounts ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.budget_accounts FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.budget_reservations ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.budget_reservations FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.routing_decisions ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.routing_decisions FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.model_calls ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.model_calls FORCE ROW LEVEL SECURITY;
-ALTER TABLE models.usage_ledger ENABLE ROW LEVEL SECURITY;
-ALTER TABLE models.usage_ledger FORCE ROW LEVEL SECURITY;
-
-CREATE POLICY model_providers_runtime_select ON models.model_providers
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (gneuro_private.api_has_tenant_role('viewer') OR gneuro_private.api_has_scope('models:call')));
-CREATE POLICY model_catalog_runtime_select ON models.model_catalog
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (gneuro_private.api_has_tenant_role('viewer') OR gneuro_private.api_has_scope('models:call')));
-CREATE POLICY model_profiles_runtime_select ON models.model_profiles
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (gneuro_private.api_has_tenant_role('viewer') OR gneuro_private.api_has_scope('models:call')));
-CREATE POLICY routing_policies_runtime_select ON models.routing_policies
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (gneuro_private.api_has_tenant_role('admin') OR gneuro_private.api_has_scope('models:call')));
-CREATE POLICY budget_policies_runtime_select ON models.budget_policies
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id() AND gneuro_private.api_has_tenant_role('admin'));
-CREATE POLICY budget_accounts_runtime_select ON models.budget_accounts
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id() AND gneuro_private.api_has_tenant_role('admin'));
-CREATE POLICY budget_reservations_runtime_select ON models.budget_reservations
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (principal_id=gneuro_private.api_current_principal_id() OR gneuro_private.api_has_tenant_role('admin')));
-CREATE POLICY routing_decisions_runtime_select ON models.routing_decisions
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (actor_principal_id=gneuro_private.api_current_principal_id() OR gneuro_private.api_has_tenant_role('admin')));
-CREATE POLICY model_calls_runtime_select ON models.model_calls
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (actor_principal_id=gneuro_private.api_current_principal_id() OR gneuro_private.api_has_tenant_role('admin')));
-CREATE POLICY usage_ledger_runtime_select ON models.usage_ledger
-  FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (actor_principal_id=gneuro_private.api_current_principal_id() OR gneuro_private.api_has_tenant_role('admin')));
-
-REVOKE ALL ON ALL TABLES IN SCHEMA models FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON ALL SEQUENCES IN SCHEMA models FROM PUBLIC,anon,authenticated,service_role;
-GRANT SELECT ON ALL TABLES IN SCHEMA models TO gpneuro_api;
-
-REVOKE ALL ON FUNCTION gneuro_private.set_model_actor() FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION models.set_budget_policy(numeric,numeric) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION models.reserve_budget(uuid,uuid,uuid,numeric,text,integer) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION models.release_budget(uuid) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION models.record_model_call(uuid,bigint,bigint,numeric,bigint,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION models.record_routing_decision(uuid,uuid,text,integer,uuid,text,numeric,boolean,uuid) FROM PUBLIC,anon,authenticated,service_role;
-
-GRANT EXECUTE ON FUNCTION models.set_budget_policy(numeric,numeric) TO gpneuro_api;
-GRANT EXECUTE ON FUNCTION models.reserve_budget(uuid,uuid,uuid,numeric,text,integer) TO gpneuro_api;
-GRANT EXECUTE ON FUNCTION models.release_budget(uuid) TO gpneuro_api;
-GRANT EXECUTE ON FUNCTION models.record_model_call(uuid,bigint,bigint,numeric,bigint,text,uuid) TO gpneuro_api;
-GRANT EXECUTE ON FUNCTION models.record_routing_decision(uuid,uuid,text,integer,uuid,text,numeric,boolean,uuid) TO gpneuro_api;
-
-INSERT INTO models.budget_policies (tenant_id,currency,hard_limit,reserve_floor,updated_by_principal_id)
-SELECT t.id,'USD',15.000000,5.000000,rb.principal_id
-FROM core.tenants t
-JOIN identity.role_bindings rb
-  ON rb.tenant_id=t.id AND rb.role_key='owner' AND rb.revoked_at IS NULL
-WHERE t.tenant_key='gp-neuro'
-ON CONFLICT (tenant_id) DO NOTHING;
-
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA models
-  REVOKE ALL ON TABLES FROM PUBLIC,anon,authenticated,service_role;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA models
-  REVOKE ALL ON SEQUENCES FROM PUBLIC,anon,authenticated,service_role;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA models
-  REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC,anon,authenticated,service_role;
-
+  IF p_policy_key IS NULL OR p_policy_key !~ '^[a-z0-9][a-z0-9._-]{0,63}$'
      OR p_version IS NULL OR p_version<=0
      OR p_config IS NULL OR jsonb_typeof(p_config)<>'object' THEN
     RAISE EXCEPTION 'invalid routing policy definition' USING ERRCODE='22023';
@@ -1281,12 +935,22 @@ GRANT SELECT ON ALL TABLES IN SCHEMA models TO gpneuro_api;
 
 REVOKE ALL ON FUNCTION gneuro_private.set_model_actor() FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION models.set_budget_policy(numeric,numeric) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION models.register_provider(text,text,text) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION models.register_model(uuid,text,integer,numeric,numeric,jsonb,boolean) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION models.register_model_profile(text,uuid,jsonb,integer,boolean) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION models.create_routing_policy(text,integer,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION models.activate_routing_policy(text,integer) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION models.reserve_budget(uuid,uuid,uuid,numeric,text,integer) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION models.release_budget(uuid) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION models.record_model_call(uuid,bigint,bigint,numeric,bigint,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION models.record_routing_decision(uuid,uuid,text,integer,uuid,text,numeric,boolean,uuid) FROM PUBLIC,anon,authenticated,service_role;
 
 GRANT EXECUTE ON FUNCTION models.set_budget_policy(numeric,numeric) TO gpneuro_api;
+GRANT EXECUTE ON FUNCTION models.register_provider(text,text,text) TO gpneuro_api;
+GRANT EXECUTE ON FUNCTION models.register_model(uuid,text,integer,numeric,numeric,jsonb,boolean) TO gpneuro_api;
+GRANT EXECUTE ON FUNCTION models.register_model_profile(text,uuid,jsonb,integer,boolean) TO gpneuro_api;
+GRANT EXECUTE ON FUNCTION models.create_routing_policy(text,integer,jsonb) TO gpneuro_api;
+GRANT EXECUTE ON FUNCTION models.activate_routing_policy(text,integer) TO gpneuro_api;
 GRANT EXECUTE ON FUNCTION models.reserve_budget(uuid,uuid,uuid,numeric,text,integer) TO gpneuro_api;
 GRANT EXECUTE ON FUNCTION models.release_budget(uuid) TO gpneuro_api;
 GRANT EXECUTE ON FUNCTION models.record_model_call(uuid,bigint,bigint,numeric,bigint,text,uuid) TO gpneuro_api;
