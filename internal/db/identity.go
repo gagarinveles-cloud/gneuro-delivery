@@ -17,16 +17,16 @@ func NewIdentityResolver(pool *pgxpool.Pool) *IdentityResolver {
 }
 
 // These narrow private functions are part of the target schema contract.
-// They are intentionally not implemented against the legacy public tables.
-// Until the v1.2 schema migration exists, resolution fails closed.
-func (r *IdentityResolver) ResolveHuman(ctx context.Context, authUserID string) (auth.Principal, error) {
+// They intentionally do not query legacy public tables. Until the v1.2
+// schema migration adds them, authentication fails closed.
+func (r *IdentityResolver) ResolveHuman(ctx context.Context, authUserID, sessionID string) (auth.Principal, error) {
 	var p auth.Principal
 	err := r.pool.QueryRow(ctx, `
 		select principal_id::text, tenant_id::text, principal_type, status
-		from gneuro_private.resolve_human_principal($1::uuid)
-	`, authUserID).Scan(&p.ID, &p.TenantID, &p.Kind, &p.Status)
+		from gneuro_private.resolve_human_principal($1::uuid, $2::uuid)
+	`, authUserID, sessionID).Scan(&p.ID, &p.TenantID, &p.Kind, &p.Status)
 	if err != nil {
-		return auth.Principal{}, fmt.Errorf("resolve human principal: %w", err)
+		return auth.Principal{}, fmt.Errorf("resolve human principal/session: %w", err)
 	}
 	return p, nil
 }
