@@ -137,6 +137,30 @@ BEGIN
     RAISE EXCEPTION 'artifact insert without scope unexpectedly succeeded';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+  BEGIN
+    INSERT INTO tasks.conversation_messages (
+      tenant_id,project_id,conversation_id,sender_principal_id,message_type,body
+    ) VALUES (
+      current_setting('test.tenant_id')::uuid,
+      current_setting('test.project_id')::uuid,
+      current_setting('test.conversation_id')::uuid,
+      NULL,'message','message without scope'
+    );
+    RAISE EXCEPTION 'conversation message insert without scope unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO tasks.task_events (
+      tenant_id,project_id,task_id,actor_principal_id,event_type
+    ) VALUES (
+      current_setting('test.tenant_id')::uuid,
+      current_setting('test.project_id')::uuid,
+      current_setting('test.task_id')::uuid,
+      current_setting('test.agent_id')::uuid,'forbidden_direct_event'
+    );
+    RAISE EXCEPTION 'direct task event insert unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
   PERFORM set_config('app.scopes','["tasks:claim","tasks:renew","tasks:complete","tasks:artifact:write","conversations:write"]',true);
 
   UPDATE tasks.tasks SET title='agent direct update' WHERE id=current_setting('test.task_id')::uuid;
