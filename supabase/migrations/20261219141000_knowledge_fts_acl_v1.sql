@@ -383,8 +383,8 @@ BEGIN
  FROM jsonb_array_elements(p_chunks) WITH ORDINALITY e(value,ordinality);
  IF total_bytes>2097152 THEN RAISE EXCEPTION 'document exceeds 2 MiB limit' USING ERRCODE='22023'; END IF;
  sens:=coalesce(p_sensitivity,col.default_sensitivity);
- IF CASE sens WHEN 'internal' THEN 1 WHEN 'confidential' THEN 2 ELSE 3 END
-  < CASE col.default_sensitivity WHEN 'internal' THEN 1 WHEN 'confidential' THEN 2 ELSE 3 END THEN
+ IF (CASE sens WHEN 'internal' THEN 1 WHEN 'confidential' THEN 2 ELSE 3 END)
+  < (CASE col.default_sensitivity WHEN 'internal' THEN 1 WHEN 'confidential' THEN 2 ELSE 3 END) THEN
   RAISE EXCEPTION 'document sensitivity cannot be lower than collection default' USING ERRCODE='22023';
  END IF;
  hash:=encode(extensions.digest(convert_to(body,'UTF8'),'sha256'),'hex');
