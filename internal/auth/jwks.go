@@ -161,6 +161,9 @@ func (j *JWKS) refresh(ctx context.Context) error {
 		}
 		key, err := parseJWK(item)
 		if err != nil {
+			if errors.Is(err, ErrUnsupportedKey) {
+				continue
+			}
 			return fmt.Errorf("invalid JWK kid=%q: %w", item.Kid, err)
 		}
 		if _, exists := next[item.Kid]; exists {
