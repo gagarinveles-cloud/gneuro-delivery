@@ -158,17 +158,17 @@ BEGIN
   )<>1 THEN RAISE EXCEPTION 'service status was not recorded'; END IF;
 
   v_receipt := ops.record_node_outbox_receipt(
-    'receipt-001','command_result',encode(extensions.digest(convert_to('result-v1','UTF8'),'sha256'),'hex')
+    'receipt-001','command_result',repeat('a',64)
   );
   v_receipt_duplicate := ops.record_node_outbox_receipt(
-    'receipt-001','command_result',encode(extensions.digest(convert_to('result-v1','UTF8'),'sha256'),'hex')
+    'receipt-001','command_result',repeat('a',64)
   );
   IF v_receipt<>v_receipt_duplicate THEN RAISE EXCEPTION 'outbox receipt idempotency failed'; END IF;
   PERFORM set_config('test.receipt_id',v_receipt::text,true);
 
   BEGIN
     PERFORM ops.record_node_outbox_receipt(
-      'receipt-001','command_result',encode(extensions.digest(convert_to('different','UTF8'),'sha256'),'hex')
+      'receipt-001','command_result',repeat('b',64)
     );
     RAISE EXCEPTION 'outbox receipt key reuse with different payload unexpectedly succeeded';
   EXCEPTION WHEN unique_violation THEN NULL;
