@@ -1212,7 +1212,11 @@ CREATE POLICY ops_node_metrics_select ON ops.node_metrics
     AND (gneuro_private.api_has_tenant_role('viewer') OR reported_by_principal_id=gneuro_private.api_current_principal_id()));
 CREATE POLICY ops_node_allowlist_select ON ops.node_service_allowlist
   FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id() AND gneuro_private.api_has_tenant_role('admin'));
+  USING (tenant_id=gneuro_private.api_current_tenant_id()
+    AND (gneuro_private.api_has_tenant_role('admin') OR EXISTS (
+      SELECT 1 FROM ops.nodes n WHERE n.tenant_id=node_service_allowlist.tenant_id
+        AND n.id=node_service_allowlist.node_id AND n.principal_id=gneuro_private.api_current_principal_id()
+    )));
 CREATE POLICY ops_node_services_select ON ops.node_services
   FOR SELECT TO gpneuro_api
   USING (tenant_id=gneuro_private.api_current_tenant_id()
