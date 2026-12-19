@@ -172,6 +172,7 @@ CREATE TABLE ops.commands (
   )
 );
 CREATE INDEX ops_commands_node_queue_idx ON ops.commands(tenant_id,node_id,status,created_at);
+CREATE INDEX ops_commands_project_fk_idx ON ops.commands(tenant_id,project_id) WHERE project_id IS NOT NULL;
 CREATE INDEX ops_commands_requester_idx ON ops.commands(tenant_id,requested_by_principal_id,created_at DESC);
 CREATE INDEX ops_commands_approver_fk_idx ON ops.commands(tenant_id,approved_by_principal_id)
   WHERE approved_by_principal_id IS NOT NULL;
@@ -493,7 +494,10 @@ VOLATILE
 SECURITY DEFINER
 SET search_path = ''
 AS $fn$
-DECLARE v_id uuid;
+DECLARE
+  v_id uuid;
+  v_catalog_version integer;
+  v_command record;
 BEGIN
   IF NOT gneuro_private.api_has_tenant_role('owner') THEN
     RAISE EXCEPTION 'only tenant owner may register commands' USING ERRCODE='42501';
@@ -523,6 +527,25 @@ BEGIN
         updated_by_principal_id=gneuro_private.api_current_principal_id(),
         updated_at=clock_timestamp()
   RETURNING id INTO v_id;
+  SELECT catalog_version INTO v_catalog_version
+  FROM ops.command_catalog WHERE tenant_id=gneuro_private.api_current_tenant_id() AND id=v_id;
+  FOR v_command IN
+    SELECT c.* FROM ops.commands c
+    WHERE c.tenant_id=gneuro_private.api_current_tenant_id()
+      AND c.command_key=p_command_key AND c.catalog_version<>v_catalog_version
+      AND c.status IN ('awaiting_confirmation','pending','running')
+    FOR UPDATE
+  LOOP
+    UPDATE ops.commands
+       SET status=CASE WHEN v_command.status='running' THEN 'interrupted' ELSE 'cancelled' END,
+           finished_at=clock_timestamp(),claim_token=NULL,lease_expires_at=clock_timestamp()
+     WHERE id=v_command.id;
+    PERFORM gneuro_private.append_command_event(
+      v_command.tenant_id,v_command.id,v_command.node_id,
+      CASE WHEN v_command.status='running' THEN 'command_interrupted_catalog_changed' ELSE 'command_cancelled_catalog_changed' END,
+      jsonb_build_object('old_catalog_version',v_command.catalog_version,'new_catalog_version',v_catalog_version)
+    );
+  END LOOP;
   RETURN v_id;
 END;
 $fn$;
@@ -574,8 +597,14 @@ BEGIN
   IF p_task_id IS NOT NULL AND NOT gneuro_private.api_can_access_task(p_task_id,'viewer') THEN
     RAISE EXCEPTION 'task is not accessible' USING ERRCODE='42501';
   END IF;
-  IF v_node.project_id IS NOT NULL AND v_project IS NOT NULL AND v_node.project_id<>v_project THEN
-    RAISE EXCEPTION 'node is not assigned to this project' USING ERRCODE='42501';
+  IF v_node.project_id IS NOT NULL THEN
+    IF v_project IS NOT NULL AND v_node.project_id<>v_project THEN
+      RAISE EXCEPTION 'node is not assigned to this project' USING ERRCODE='42501';
+    END IF;
+    v_project := v_node.project_id;
+    IF NOT gneuro_private.api_can_access_project(v_project,'viewer') THEN
+      RAISE EXCEPTION 'node project is not accessible' USING ERRCODE='42501';
+    END IF;
   END IF;
 
   SELECT c.* INTO v_catalog FROM ops.command_catalog c
@@ -640,7 +669,8 @@ SET search_path = ''
 AS $fn$
 DECLARE v_command record;
 BEGIN
-  SELECT c.*,cat.confirmation_policy,cat.enabled AS catalog_enabled
+  SELECT c.*,cat.confirmation_policy,cat.enabled AS catalog_enabled,
+         cat.catalog_version AS current_catalog_version
   INTO v_command
   FROM ops.commands c
   JOIN ops.command_catalog cat
@@ -650,7 +680,8 @@ BEGIN
   FOR UPDATE OF c;
   IF NOT FOUND OR v_command.status<>'awaiting_confirmation'
      OR v_command.confirmation_deadline<=clock_timestamp()
-     OR NOT v_command.catalog_enabled THEN
+     OR NOT v_command.catalog_enabled
+     OR v_command.catalog_version<>v_command.current_catalog_version THEN
     RAISE EXCEPTION 'command is not awaiting valid confirmation' USING ERRCODE='55000';
   END IF;
   IF p_expected_fingerprint IS NULL OR p_expected_fingerprint<>v_command.fingerprint THEN
@@ -741,6 +772,7 @@ BEGIN
   FROM ops.commands c
   JOIN ops.command_catalog cat
     ON cat.tenant_id=c.tenant_id AND cat.command_key=c.command_key
+       AND cat.catalog_version=c.catalog_version
   WHERE c.tenant_id=v_node.tenant_id AND c.node_id=p_node_id
     AND c.status='pending' AND cat.enabled
   ORDER BY c.created_at
@@ -878,6 +910,7 @@ BEGIN
   IF NOT gneuro_private.api_has_tenant_role('owner') THEN
     RAISE EXCEPTION 'only tenant owner may enable/disable nodes' USING ERRCODE='42501';
   END IF;
+  IF p_enabled IS NULL THEN RAISE EXCEPTION 'enabled flag is required' USING ERRCODE='22023'; END IF;
   SELECT n.* INTO v_node FROM ops.nodes n
   WHERE n.tenant_id=gneuro_private.api_current_tenant_id() AND n.id=p_node_id
   FOR UPDATE;
@@ -964,6 +997,10 @@ BEGIN
     SELECT 1 FROM ops.node_live l WHERE l.tenant_id=v_node.tenant_id
       AND l.node_id=v_node.id AND l.received_at>clock_timestamp()-interval '1 second'
   ) THEN RAISE EXCEPTION 'node telemetry rate limit exceeded' USING ERRCODE='55P03'; END IF;
+  IF EXISTS (
+    SELECT 1 FROM ops.node_live l WHERE l.tenant_id=v_node.tenant_id
+      AND l.node_id=v_node.id AND l.observed_at>=p_sampled_at
+  ) THEN RAISE EXCEPTION 'stale or duplicate telemetry sample' USING ERRCODE='22023'; END IF;
   v_health := coalesce(p_metrics->>'health_state','unknown');
   IF v_health NOT IN ('healthy','degraded','unhealthy','unknown') THEN
     RAISE EXCEPTION 'invalid node health state' USING ERRCODE='22023';
