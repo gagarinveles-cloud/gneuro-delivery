@@ -464,13 +464,13 @@ BEGIN
     AND r.tenant_id=gneuro_private.api_current_tenant_id()
   FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'budget reservation not found' USING ERRCODE='P0002'; END IF;
-  IF v_reservation.status='released' THEN RETURN; END IF;
-  IF v_reservation.status<>'reserved' THEN
-    RAISE EXCEPTION 'budget reservation is not active' USING ERRCODE='55000';
-  END IF;
   IF v_reservation.principal_id<>gneuro_private.api_current_principal_id()
      AND NOT gneuro_private.api_has_tenant_role('admin') THEN
     RAISE EXCEPTION 'not authorized to release this reservation' USING ERRCODE='42501';
+  END IF;
+  IF v_reservation.status='released' THEN RETURN; END IF;
+  IF v_reservation.status<>'reserved' THEN
+    RAISE EXCEPTION 'budget reservation is not active' USING ERRCODE='55000';
   END IF;
 
   UPDATE models.budget_accounts
@@ -518,6 +518,14 @@ BEGIN
     AND r.tenant_id=gneuro_private.api_current_tenant_id()
   FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'budget reservation not found' USING ERRCODE='P0002'; END IF;
+  IF v_reservation.principal_id<>gneuro_private.api_current_principal_id()
+     AND NOT gneuro_private.api_has_tenant_role('admin') THEN
+    RAISE EXCEPTION 'not authorized to settle this reservation' USING ERRCODE='42501';
+  END IF;
+  IF NOT gneuro_private.api_has_tenant_role('admin')
+     AND NOT gneuro_private.api_has_scope('models:call') THEN
+    RAISE EXCEPTION 'missing models:call scope' USING ERRCODE='42501';
+  END IF;
   IF v_reservation.status='settled' THEN
     SELECT mc.id INTO v_call FROM models.model_calls mc
     WHERE mc.tenant_id=v_reservation.tenant_id AND mc.budget_reservation_id=v_reservation.id;
@@ -526,14 +534,6 @@ BEGIN
   END IF;
   IF v_reservation.status<>'reserved' THEN
     RAISE EXCEPTION 'budget reservation is not active' USING ERRCODE='55000';
-  END IF;
-  IF v_reservation.principal_id<>gneuro_private.api_current_principal_id()
-     AND NOT gneuro_private.api_has_tenant_role('admin') THEN
-    RAISE EXCEPTION 'not authorized to settle this reservation' USING ERRCODE='42501';
-  END IF;
-  IF NOT gneuro_private.api_has_tenant_role('admin')
-     AND NOT gneuro_private.api_has_scope('models:call') THEN
-    RAISE EXCEPTION 'missing models:call scope' USING ERRCODE='42501';
   END IF;
   IF p_input_tokens IS NULL OR p_output_tokens IS NULL OR p_latency_ms IS NULL
      OR p_input_tokens<0 OR p_output_tokens<0 OR p_actual_cost IS NULL OR p_actual_cost<0
