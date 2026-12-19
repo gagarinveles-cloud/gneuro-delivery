@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -79,7 +80,7 @@ func (s *Server) recover(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if v := recover(); v != nil {
-				s.logger.Error("HTTP panic recovered", "request_id", RequestID(r.Context()), "panic", v)
+				s.logger.Error("HTTP panic recovered", "request_id", RequestID(r.Context()), "panic_type", fmt.Sprintf("%T", v))
 				http.Error(w, "internal error", http.StatusInternalServerError)
 			}
 		}()
