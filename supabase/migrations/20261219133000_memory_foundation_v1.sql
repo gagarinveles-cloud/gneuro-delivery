@@ -265,6 +265,11 @@ BEGIN
   END IF;
   IF NEW.memory_item_id IS NOT NULL THEN
     IF NOT gneuro_private.api_can_access_memory_item(NEW.memory_item_id,'update')
+       AND NOT gneuro_private.api_has_tenant_role('admin')
+       AND NOT (
+         NEW.scope_type='project'
+         AND gneuro_private.api_can_access_project(NEW.project_id,'admin')
+       )
        AND NOT (
          NEW.scope_type='system'
          AND gneuro_private.api_has_tenant_role('owner')
