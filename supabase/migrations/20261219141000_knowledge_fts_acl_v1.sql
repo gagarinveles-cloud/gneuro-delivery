@@ -447,7 +447,7 @@ RETURNS TABLE(retrieval_run_id uuid,document_id uuid,document_version_id uuid,ch
  title text,source_uri text,content text,score real,citation jsonb)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=''
 AS $fn$
-DECLARE tenant uuid; actor uuid; run_id uuid; n integer; qhash text;
+DECLARE tenant uuid; actor uuid; run_id uuid; n integer; qhash text; hits jsonb;
 BEGIN
  tenant:=gneuro_private.api_current_tenant_id(); actor:=gneuro_private.api_current_principal_id();
  IF tenant IS NULL OR actor IS NULL THEN RAISE EXCEPTION 'missing principal context' USING ERRCODE='28000'; END IF;
@@ -464,8 +464,6 @@ BEGIN
  IF p_project_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM core.projects p WHERE p.tenant_id=tenant AND p.id=p_project_id)
   THEN RAISE EXCEPTION 'project not found' USING ERRCODE='P0002'; END IF;
  qhash:=encode(extensions.digest(convert_to(trim(p_query),'UTF8'),'sha256'),'hex');
- INSERT INTO knowledge.retrieval_runs(tenant_id,project_id,principal_id,collection_id,query_hash,query_length,method,top_k)
- VALUES(tenant,p_project_id,actor,p_collection_id,qhash,length(trim(p_query)),'fts',p_limit) RETURNING id INTO run_id;
  WITH matches AS (
   SELECT c.id chunk_id,c.document_id,c.document_version_id,c.chunk_index,
    ts_rank(c.search_vector,q.query) score
@@ -485,10 +483,18 @@ BEGIN
   SELECT m.*,row_number() OVER(ORDER BY m.score DESC,m.chunk_index,m.chunk_id)::integer hit_rank
   FROM matches m ORDER BY m.score DESC,m.chunk_index,m.chunk_id LIMIT p_limit
  )
+ SELECT coalesce(jsonb_agg(jsonb_build_object(
+   'document_id',r.document_id,'document_version_id',r.document_version_id,
+   'chunk_id',r.chunk_id,'hit_rank',r.hit_rank,'score',r.score
+ ) ORDER BY r.hit_rank),'[]'::jsonb)
+ INTO hits FROM ranked r;
+ n:=jsonb_array_length(hits);
+ INSERT INTO knowledge.retrieval_runs(tenant_id,project_id,principal_id,collection_id,query_hash,query_length,method,top_k,result_count)
+ VALUES(tenant,p_project_id,actor,p_collection_id,qhash,length(trim(p_query)),'fts',p_limit,n)
+ RETURNING id INTO run_id;
  INSERT INTO knowledge.retrieval_hits(tenant_id,retrieval_run_id,document_id,document_version_id,chunk_id,rank,score)
- SELECT tenant,run_id,r.document_id,r.document_version_id,r.chunk_id,r.hit_rank,r.score FROM ranked r;
- GET DIAGNOSTICS n=ROW_COUNT;
- UPDATE knowledge.retrieval_runs SET result_count=n WHERE id=run_id;
+ SELECT tenant,run_id,x.document_id,x.document_version_id,x.chunk_id,x.hit_rank,x.score
+ FROM jsonb_to_recordset(hits) AS x(document_id uuid,document_version_id uuid,chunk_id uuid,hit_rank integer,score real);
  PERFORM gneuro_private.append_audit_source_event(tenant,p_project_id,NULL,actor,'knowledge.search','knowledge_retrieval_run',run_id,'succeeded',NULL,NULL,
   'knowledge','retrieval_runs',run_id,jsonb_build_object('query_hash',qhash,'result_count',n,'method','fts'),clock_timestamp());
  RETURN QUERY SELECT run_id,d.id,dv.id,c.id,c.chunk_index,d.title,s.source_uri,c.content,rh.score,
