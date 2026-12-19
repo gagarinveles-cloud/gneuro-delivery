@@ -12,7 +12,7 @@ This is a non-deployed, Draft implementation skeleton for the planned Go trust b
 - Machine credential resolver returns credential kind and explicit scopes. API rejects empty scopes or a credential kind that does not match its principal type (agent/node/service).
 - Human and machine principals are resolved through narrow private DB functions. These functions are now present in the Test identity foundation migration.
 - Database startup checks exact runtime role `gpneuro_api_login`, requires membership in `gpneuro_api`, rejects superuser/BYPASSRLS and service_role/postgres membership, and rejects Auth/Storage schema access.
-- Transaction helper uses `set_config(..., true)` so tenant/principal/project/request context is transaction-local.
+- Transaction helper uses `set_config(..., true)` so tenant/principal/project/request context and validated machine scopes are transaction-local. Scopes are JSON-encoded from the resolver result; request payloads cannot choose them.
 
 ## Required environment
 - `HTTP_ADDR` (default 127.0.0.1:8088)
