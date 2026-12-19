@@ -18,7 +18,8 @@ SELECT set_config('test.owner_two_id',(SELECT id::text FROM identity.principals 
 SELECT set_config('test.auth_user_id',(SELECT auth_user_id::text FROM identity.user_accounts ORDER BY email LIMIT 1),true);
 SELECT set_config('test.session_id',(SELECT s.id::text FROM auth.sessions s
   JOIN identity.user_accounts ua ON ua.auth_user_id=s.user_id
-  WHERE s.not_after IS NULL OR s.not_after>now()
+  WHERE s.user_id=(SELECT auth_user_id FROM identity.user_accounts ORDER BY email LIMIT 1)
+    AND (s.not_after IS NULL OR s.not_after>now())
   ORDER BY s.created_at DESC LIMIT 1),true);
 
 SET LOCAL ROLE gpneuro_api_login;
