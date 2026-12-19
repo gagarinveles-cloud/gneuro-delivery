@@ -26,6 +26,7 @@ CREATE TABLE audit.audit_events (
   recorded_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id,id),
   UNIQUE (tenant_id,source_schema,source_table,source_event_id),
+  FOREIGN KEY (tenant_id) REFERENCES core.tenants(id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,project_id)
     REFERENCES core.projects(tenant_id,id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,project_id,task_id)
@@ -120,6 +121,8 @@ AS $fn$
 DECLARE
   v_tenant uuid;
   v_project uuid;
+  v_call_project uuid;
+  v_call_task uuid;
   v_id uuid;
 BEGIN
   v_tenant := gneuro_private.api_current_tenant_id();
@@ -153,9 +156,14 @@ BEGIN
   IF p_task_id IS NOT NULL AND NOT gneuro_private.api_can_access_task(p_task_id,'viewer') THEN
     RAISE EXCEPTION 'audit task is not accessible' USING ERRCODE='42501';
   END IF;
-  IF p_model_call_id IS NOT NULL AND NOT EXISTS (
-    SELECT 1 FROM models.model_calls mc WHERE mc.tenant_id=v_tenant AND mc.id=p_model_call_id
-  ) THEN RAISE EXCEPTION 'audit model call not found' USING ERRCODE='P0002'; END IF;
+  IF p_model_call_id IS NOT NULL THEN
+    SELECT mc.project_id,mc.task_id INTO v_call_project,v_call_task
+    FROM models.model_calls mc WHERE mc.tenant_id=v_tenant AND mc.id=p_model_call_id;
+    IF NOT FOUND THEN RAISE EXCEPTION 'audit model call not found' USING ERRCODE='P0002'; END IF;
+    IF v_call_project IS DISTINCT FROM v_project OR v_call_task IS DISTINCT FROM p_task_id THEN
+      RAISE EXCEPTION 'audit model call scope mismatch' USING ERRCODE='22023';
+    END IF;
+  END IF;
 
   INSERT INTO audit.audit_events (
     tenant_id,project_id,task_id,actor_principal_id,actor_type,action,
