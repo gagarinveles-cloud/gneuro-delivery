@@ -16,6 +16,10 @@ SELECT set_config('test.owner_id',(SELECT principal_id::text FROM identity.role_
 SELECT set_config('test.role_target_id',(SELECT id::text FROM identity.principals WHERE principal_key='human:identity-role-target'),true);
 SELECT set_config('test.owner_two_id',(SELECT id::text FROM identity.principals WHERE principal_key='human:identity-owner-two'),true);
 SELECT set_config('test.auth_user_id',(SELECT auth_user_id::text FROM identity.user_accounts ORDER BY email LIMIT 1),true);
+SELECT set_config('test.session_id',(SELECT s.id::text FROM auth.sessions s
+  JOIN identity.user_accounts ua ON ua.auth_user_id=s.user_id
+  WHERE s.not_after IS NULL OR s.not_after>now()
+  ORDER BY s.created_at DESC LIMIT 1),true);
 
 SET LOCAL ROLE gpneuro_api_login;
 SELECT set_config('app.tenant_id',current_setting('test.tenant_id'),true);
@@ -23,11 +27,17 @@ SELECT set_config('app.principal_id',current_setting('test.owner_id'),true);
 SELECT set_config('app.scopes','[]',true);
 
 DO $human_resolution$
-DECLARE v_principal uuid; v_rows integer;
+DECLARE v_principal uuid; v_rows integer; v_session record;
 BEGIN
   SELECT count(*) INTO v_rows
   FROM identity.resolve_human_principal(current_setting('test.auth_user_id')::uuid);
   IF v_rows=0 THEN RAISE EXCEPTION 'human Auth principal resolver returned no mapping'; END IF;
+  SELECT * INTO v_session FROM gneuro_private.resolve_human_principal(
+    current_setting('test.auth_user_id')::uuid,current_setting('test.session_id')::uuid
+  );
+  IF NOT FOUND OR v_session.principal_type<>'human' OR v_session.status<>'active' THEN
+    RAISE EXCEPTION 'Go API human session resolver rejected active mapped session';
+  END IF;
   v_principal := identity.link_human_account(current_setting('test.auth_user_id')::uuid,NULL);
   IF v_principal IS NULL THEN RAISE EXCEPTION 'existing human mapping was not returned'; END IF;
 END
@@ -68,7 +78,8 @@ DECLARE
   v_agent uuid; v_node uuid; v_service uuid;
   v_persona uuid; v_draft uuid; v_approved uuid;
   v_agent_instance uuid; v_service_instance uuid; v_node_id uuid;
-  v_credential uuid; v_token text; v_agent_token text; v_prefix text; v_expiry timestamptz;
+  v_resolver_agent uuid; v_resolver_instance uuid;
+  v_credential uuid; v_token text; v_agent_token text; v_resolver_token text; v_prefix text; v_expiry timestamptz;
   v_res record; v_capability uuid; v_deny uuid; v_second uuid;
 BEGIN
   v_agent := identity.create_machine_principal('agent:identity-test-local','agent','Identity Test Local');
@@ -104,7 +115,7 @@ BEGIN
     3600
   );
   v_agent_token := v_token;
-  IF length(v_token)<>68 OR left(v_token,4)<>'gpn_' OR v_prefix<>left(v_token,12) THEN
+  IF length(v_token)<>47 OR left(v_token,4)<>'gpn_' OR v_prefix<>left(v_token,12) THEN
     RAISE EXCEPTION 'issued machine token format/prefix invalid';
   END IF;
   IF EXISTS (SELECT 1 FROM identity.resolve_agent_credential(v_token)) THEN
@@ -177,6 +188,15 @@ BEGIN
     RAISE EXCEPTION 'revoked service credential still resolved';
   END IF;
 
+  v_resolver_agent := identity.create_machine_principal('agent:identity-resolver-test','agent','Identity Resolver Test');
+  v_resolver_instance := agents.create_agent_instance(v_resolver_agent,v_approved,'cloud',NULL);
+  SELECT token INTO v_resolver_token FROM identity.issue_credential(
+    v_resolver_agent,'agent_bearer',ARRAY['models:call','tasks:read','audit:write'],3600
+  );
+  PERFORM agents.set_agent_instance_status(v_resolver_instance,'active');
+  PERFORM set_config('test.resolver_token',v_resolver_token,true);
+  PERFORM set_config('test.resolver_agent_id',v_resolver_agent::text,true);
+
   v_capability := identity.grant_capability(v_agent,NULL,'models:call','allow','{}'::jsonb,NULL);
   v_second := identity.grant_capability(v_agent,NULL,'models:call','allow','{}'::jsonb,NULL);
   IF v_capability<>v_second THEN RAISE EXCEPTION 'capability grant is not idempotent'; END IF;
@@ -222,6 +242,29 @@ END
 $audit_and_privileges$;
 
 RESET ROLE;
+SELECT set_config('test.resolver_token_hash',encode(
+  extensions.digest(convert_to(current_setting('test.resolver_token'),'UTF8'),'sha256'),'hex'
+),true);
+
+DO $go_agent_resolver$
+DECLARE v_principal record;
+BEGIN
+  SELECT * INTO v_principal FROM gneuro_private.resolve_agent_credential(
+    decode(current_setting('test.resolver_token_hash'),'hex')
+  );
+  IF NOT FOUND OR v_principal.principal_id<>current_setting('test.resolver_agent_id')::uuid
+     OR v_principal.principal_type<>'agent' OR v_principal.status<>'active'
+     OR v_principal.credential_kind<>'agent_bearer'
+     OR NOT ('models:call'=ANY(v_principal.scopes)) THEN
+    RAISE EXCEPTION 'Go API hashed agent credential resolver contract failed';
+  END IF;
+  IF NOT has_function_privilege('gpneuro_api_login','gneuro_private.resolve_agent_credential(bytea)','EXECUTE')
+     OR NOT has_function_privilege('gpneuro_api_login','gneuro_private.resolve_human_principal(uuid,uuid)','EXECUTE') THEN
+    RAISE EXCEPTION 'Go API identity resolver execute grants missing';
+  END IF;
+END
+$go_agent_resolver$;
+
 REVOKE gpneuro_api_login FROM postgres;
 
 DO $credential_storage$
