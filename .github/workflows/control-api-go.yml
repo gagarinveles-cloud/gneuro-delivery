@@ -1,0 +1,32 @@
+name: control-api-go
+
+on:
+  pull_request:
+    paths:
+      - "cmd/control-api/**"
+      - "internal/**"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/control-api-go.yml"
+  push:
+    branches:
+      - "feat/go-control-plane-api-v0.1-20261219"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.23.x"
+          cache: true
+      - name: Verify dependencies
+        run: go mod download
+      - name: Test
+        run: go test ./...
+      - name: Vet
+        run: go vet ./...
