@@ -28,8 +28,12 @@ func Load() (Config, error) {
 		return Config{}, errors.New("DATABASE_URL is required")
 	}
 	u, err := url.Parse(cfg.DatabaseURL)
-	if err != nil || u.Scheme != "postgres" && u.Scheme != "postgresql" || u.Host == "" {
-		return Config{}, errors.New("DATABASE_URL must be a valid PostgreSQL URL")
+	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Host == "" || u.User == nil || u.User.Username() == "" {
+		return Config{}, errors.New("DATABASE_URL must be a valid PostgreSQL URL with an explicit user")
+	}
+	sslMode := strings.ToLower(u.Query().Get("sslmode"))
+	if sslMode != "require" && sslMode != "verify-ca" && sslMode != "verify-full" {
+		return Config{}, errors.New("DATABASE_URL must require TLS (sslmode=require or stricter)")
 	}
 	if cfg.ExpectedDBRole != "gpneuro_api_login" {
 		return Config{}, fmt.Errorf("EXPECTED_DB_ROLE must be gpneuro_api_login; refusing privileged or unreviewed runtime role")
