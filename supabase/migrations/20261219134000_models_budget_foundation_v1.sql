@@ -403,11 +403,6 @@ BEGIN
   FROM models.budget_accounts ba
   WHERE ba.tenant_id=v_tenant AND ba.period_start=v_period_start
   FOR UPDATE;
-  IF v_account.overrun THEN RAISE EXCEPTION 'monthly model budget is frozen after an overrun' USING ERRCODE='55000'; END IF;
-  IF v_account.spent+v_account.reserved+p_estimated_amount > v_account.hard_limit-v_account.reserve_floor THEN
-    RAISE EXCEPTION 'monthly spendable model budget exceeded' USING ERRCODE='54000';
-  END IF;
-
   -- Recheck after the account lock so concurrent identical idempotency keys return the first reservation.
   SELECT r.* INTO v_existing
   FROM models.budget_reservations r
@@ -423,6 +418,11 @@ BEGIN
       RETURN v_existing.id;
     END IF;
     RAISE EXCEPTION 'idempotency key already used for a different or completed reservation' USING ERRCODE='23505';
+  END IF;
+
+  IF v_account.overrun THEN RAISE EXCEPTION 'monthly model budget is frozen after an overrun' USING ERRCODE='55000'; END IF;
+  IF v_account.spent+v_account.reserved+p_estimated_amount > v_account.hard_limit-v_account.reserve_floor THEN
+    RAISE EXCEPTION 'monthly spendable model budget exceeded' USING ERRCODE='54000';
   END IF;
 
   INSERT INTO models.budget_reservations (
