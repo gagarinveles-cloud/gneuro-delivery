@@ -113,10 +113,13 @@ BEGIN
     RAISE EXCEPTION 'service credential contains node-only scope' USING ERRCODE='22023';
   END IF;
 
-  IF p_credential_kind='agent_bearer' AND NOT EXISTS (
+  IF p_credential_kind IN ('agent_bearer','service_bearer') AND NOT EXISTS (
     SELECT 1 FROM agents.agent_instances ai
     WHERE ai.tenant_id=v_principal.tenant_id AND ai.principal_id=v_principal.id
-  ) THEN RAISE EXCEPTION 'agent instance must be provisioned before credential issue' USING ERRCODE='55000'; END IF;
+      AND ((p_credential_kind='agent_bearer' AND ai.runtime_kind IN ('local','cloud'))
+        OR (p_credential_kind='service_bearer' AND ai.runtime_kind='service'))
+      AND ai.status<>'revoked'
+  ) THEN RAISE EXCEPTION 'active Agent Instance must be provisioned before credential issue' USING ERRCODE='55000'; END IF;
   IF p_credential_kind='node_bearer' AND NOT EXISTS (
     SELECT 1 FROM ops.nodes n
     WHERE n.tenant_id=v_principal.tenant_id AND n.principal_id=v_principal.id AND n.enabled
@@ -170,9 +173,11 @@ BEGIN
     AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp())
     AND p.status='active'
     AND (
-      (c.credential_kind='agent_bearer' AND p.principal_type='agent' AND ai.status='active')
+      (c.credential_kind='agent_bearer' AND p.principal_type='agent'
+        AND ai.runtime_kind IN ('local','cloud') AND ai.status='active')
       OR (c.credential_kind='node_bearer' AND p.principal_type='node' AND n.enabled)
-      OR (c.credential_kind='service_bearer' AND p.principal_type='service')
+      OR (c.credential_kind='service_bearer' AND p.principal_type='service'
+        AND ai.runtime_kind='service' AND ai.status='active')
     )
   FOR UPDATE OF c;
   IF NOT FOUND THEN RETURN; END IF;
@@ -317,8 +322,8 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM identity.principals p
     WHERE p.tenant_id=gneuro_private.api_current_tenant_id()
-      AND p.id=p_principal_id AND p.status='active'
-  ) THEN RAISE EXCEPTION 'active principal not found' USING ERRCODE='P0002'; END IF;
+      AND p.id=p_principal_id AND p.status='active' AND p.principal_type='human'
+  ) THEN RAISE EXCEPTION 'active human principal not found' USING ERRCODE='P0002'; END IF;
   IF p_project_id IS NOT NULL AND NOT gneuro_private.api_can_access_project(p_project_id,'admin') THEN
     RAISE EXCEPTION 'project not accessible' USING ERRCODE='42501';
   END IF;
