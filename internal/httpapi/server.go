@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/gagarinveles-cloud/gneuro-delivery/internal/auth"
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -93,5 +92,3 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(value)
 }
-
-var _ = jwt.ErrTokenExpired
