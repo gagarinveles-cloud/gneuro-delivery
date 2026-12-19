@@ -87,7 +87,7 @@ BEGIN
   BEGIN
     PERFORM agents.create_agent_instance(v_agent,v_draft,'local',NULL);
     RAISE EXCEPTION 'draft Persona version unexpectedly accepted for Agent Instance';
-  EXCEPTION WHEN no_data_found THEN NULL;
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
   END;
   PERFORM agents.approve_persona_version(v_draft);
   v_approved := v_draft;
