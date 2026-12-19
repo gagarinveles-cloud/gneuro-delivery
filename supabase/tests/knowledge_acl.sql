@@ -13,7 +13,7 @@ SELECT set_config('app.scopes','[]',true);
 DO $knowledge_owner$
 DECLARE
  v_agent uuid; v_collection uuid; v_private uuid; v_ru record; v_en record; v_restricted record;
- v_private_doc record; v_new record; v_again record; v_run uuid; v_count integer; v_cap uuid; v_grant uuid;
+ v_private_doc record; v_new record; v_again record; v_agent_write record; v_run uuid; v_count integer; v_cap uuid; v_write_cap uuid; v_grant uuid;
 BEGIN
  v_agent:=identity.create_machine_principal('agent:knowledge-acl-test','agent','Knowledge ACL Test Agent');
  PERFORM set_config('test.knowledge_agent_id',v_agent::text,true);
@@ -82,8 +82,19 @@ BEGIN
  IF v_count=0 THEN RAISE EXCEPTION 'new document version is not searchable'; END IF;
 
  v_cap:=identity.grant_capability(v_agent,NULL,'knowledge:read','allow','{}'::jsonb,NULL);
+ v_write_cap:=identity.grant_capability(v_agent,NULL,'knowledge:write','allow','{}'::jsonb,NULL);
  PERFORM set_config('app.principal_id',v_agent::text,true);
- PERFORM set_config('app.scopes','["knowledge:read"]',true);
+ PERFORM set_config('app.scopes','["knowledge:read","knowledge:write"]',true);
+ IF knowledge.can_write_collection(v_private) THEN RAISE EXCEPTION 'tenant write capability incorrectly grants access to private collection'; END IF;
+ BEGIN
+  PERFORM 1 FROM knowledge.ingest_document(v_private,'manual','manual://kb/private/agent-write','Unauthorized private write','en','internal',
+   '[{"content":"should not be ingested"}]'::jsonb,'{}'::jsonb,'kb-private-agent-write');
+  RAISE EXCEPTION 'agent with tenant-wide write capability wrote to private collection';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ SELECT * INTO v_agent_write FROM knowledge.ingest_document(v_collection,'manual','manual://kb/agent-write','Agent written knowledge','en','internal',
+  '[{"content":"agent can write to tenant collection when granted knowledge write"}]'::jsonb,'{}'::jsonb,'kb-agent-write-v1');
+ IF v_agent_write.document_id IS NULL THEN RAISE EXCEPTION 'knowledge:write capability did not permit tenant collection ingestion'; END IF;
  SELECT count(*) INTO v_count FROM knowledge.search_chunks('новая версия документа',v_collection,NULL,10);
  IF v_count=0 THEN RAISE EXCEPTION 'agent with tenant knowledge capability cannot read tenant collection'; END IF;
  SELECT count(*) INTO v_count FROM knowledge.search_chunks('private phrase',v_private,NULL,10);
