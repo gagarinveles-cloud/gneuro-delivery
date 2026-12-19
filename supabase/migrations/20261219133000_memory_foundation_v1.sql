@@ -94,8 +94,8 @@ CREATE TABLE memory.memory_grants (
   FOREIGN KEY (tenant_id,granted_by_principal_id)
     REFERENCES identity.principals(tenant_id,id) ON DELETE RESTRICT
 );
-CREATE UNIQUE INDEX memory_grants_active_uq
-  ON memory.memory_grants(tenant_id,memory_item_id,principal_id,permission)
+CREATE INDEX memory_grants_active_lookup_idx
+  ON memory.memory_grants(tenant_id,memory_item_id,principal_id,permission,expires_at)
   WHERE revoked_at IS NULL;
 CREATE INDEX memory_grants_principal_idx
   ON memory.memory_grants(tenant_id,principal_id) WHERE revoked_at IS NULL;
@@ -548,6 +548,17 @@ BEGIN
     SELECT 1 FROM identity.principals p
     WHERE p.id=p_target_principal_id AND p.tenant_id=v_item.tenant_id AND p.status='active'
   ) THEN RAISE EXCEPTION 'target principal is not active in this tenant' USING ERRCODE='23503'; END IF;
+  IF EXISTS (
+    SELECT 1 FROM memory.memory_grants g
+    WHERE g.tenant_id=v_item.tenant_id
+      AND g.memory_item_id=v_item.id
+      AND g.principal_id=p_target_principal_id
+      AND g.permission=p_permission
+      AND g.revoked_at IS NULL
+      AND (g.expires_at IS NULL OR g.expires_at>statement_timestamp())
+  ) THEN
+    RAISE EXCEPTION 'an active grant with this permission already exists' USING ERRCODE='23505';
+  END IF;
 
   CASE v_item.scope_type
     WHEN 'tenant' THEN v_allowed := gneuro_private.api_has_tenant_role('admin');
