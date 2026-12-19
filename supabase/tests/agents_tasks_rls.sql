@@ -100,9 +100,10 @@ $owner_test$;
 
 SELECT set_config('app.principal_id',current_setting('test.agent_id'),true);
 DO $agent_test$
-DECLARE n integer;
-DECLARE v_token bigint;
-DECLARE v_expiry timestamptz;
+DECLARE
+  n integer;
+  v_token bigint;
+  v_expiry timestamptz;
 BEGIN
   IF (SELECT count(*) FROM tasks.tasks) <> 1 THEN RAISE EXCEPTION 'agent saw unassigned task'; END IF;
   IF (SELECT count(*) FROM tasks.task_steps) <> 1 THEN RAISE EXCEPTION 'agent cannot read assigned task step'; END IF;
