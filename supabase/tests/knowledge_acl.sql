@@ -13,7 +13,7 @@ SELECT set_config('app.scopes','[]',true);
 DO $knowledge_owner$
 DECLARE
  v_agent uuid; v_collection uuid; v_private uuid; v_ru record; v_en record; v_restricted record;
- v_private_doc record; v_new record; v_again record; v_run record; v_count integer; v_cap uuid; v_grant uuid;
+ v_private_doc record; v_new record; v_again record; v_run uuid; v_count integer; v_cap uuid; v_grant uuid;
 BEGIN
  v_agent:=identity.create_machine_principal('agent:knowledge-acl-test','agent','Knowledge ACL Test Agent');
  PERFORM set_config('test.knowledge_agent_id',v_agent::text,true);
