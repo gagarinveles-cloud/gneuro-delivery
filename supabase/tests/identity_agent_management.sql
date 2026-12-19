@@ -98,11 +98,6 @@ BEGIN
   PERFORM set_config('app.scopes','["audit:write"]',true);
   PERFORM audit.record_event(NULL,NULL,'test.agent.audit','agent_test',v_agent,
     'recorded',gen_random_uuid(),NULL,'{"source":"identity_test"}'::jsonb);
-  PERFORM gneuro_private.append_audit_source_event(
-    current_setting('test.tenant_id')::uuid,NULL,NULL,v_agent,
-    'test.agent.source_audit','agent_test',v_agent,'recorded',gen_random_uuid(),NULL,
-    'knowledge','ingestion_jobs',gen_random_uuid(),'{"source":"identity_test"}'::jsonb,clock_timestamp()
-  );
   PERFORM set_config('app.principal_id',current_setting('test.owner_id'),true);
   PERFORM set_config('app.scopes','[]',true);
 
@@ -260,6 +255,18 @@ END
 $audit_and_privileges$;
 
 RESET ROLE;
+SELECT set_config('app.tenant_id',current_setting('test.tenant_id'),true);
+SELECT set_config('app.principal_id',current_setting('test.agent_id'),true);
+DO $source_audit$
+BEGIN
+  PERFORM gneuro_private.append_audit_source_event(
+    current_setting('test.tenant_id')::uuid,NULL,NULL,current_setting('test.agent_id')::uuid,
+    'test.agent.source_audit','agent_test',current_setting('test.agent_id')::uuid,'recorded',gen_random_uuid(),NULL,
+    'knowledge','ingestion_jobs',gen_random_uuid(),'{"source":"identity_test"}'::jsonb,clock_timestamp()
+  );
+END
+$source_audit$;
+SELECT set_config('app.principal_id',current_setting('test.owner_id'),true);
 SELECT set_config('test.resolver_token_hash',encode(
   extensions.digest(convert_to(current_setting('test.resolver_token'),'UTF8'),'sha256'),'hex'
 ),true);
