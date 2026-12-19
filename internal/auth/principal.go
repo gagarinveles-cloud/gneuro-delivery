@@ -10,12 +10,13 @@ import (
 var machineTokenPattern = regexp.MustCompile(`^gpn_[A-Za-z0-9_-]{43}$`)
 
 type Principal struct {
-	ID       string   `json:"id"`
-	TenantID string   `json:"tenant_id"`
-	Kind     string   `json:"kind"`
-	Status   string   `json:"status"`
-	Scopes   []string `json:"scopes,omitempty"`
-	AuthUser string   `json:"-"`
+	ID             string   `json:"id"`
+	TenantID       string   `json:"tenant_id"`
+	Kind           string   `json:"kind"`
+	Status         string   `json:"status"`
+	Scopes         []string `json:"-"`
+	CredentialKind string   `json:"-"`
+	AuthUser       string   `json:"-"`
 }
 
 type Resolver interface {
@@ -38,6 +39,9 @@ func ResolveBearer(ctx context.Context, raw string, verifier *JWTVerifier, resol
 	if raw == "" {
 		return Principal{}, errors.New("missing bearer token")
 	}
+	if resolver == nil {
+		return Principal{}, errors.New("principal resolver is not configured")
+	}
 	if len(raw) > 8192 {
 		return Principal{}, errors.New("bearer token is too large")
 	}
@@ -50,11 +54,16 @@ func ResolveBearer(ctx context.Context, raw string, verifier *JWTVerifier, resol
 		if err != nil {
 			return Principal{}, err
 		}
-		if principal.Kind != "agent" && principal.Kind != "service" && principal.Kind != "node" {
-			return Principal{}, errors.New("credential is not bound to a machine principal")
+		if principal.Status != "active" || len(principal.Scopes) == 0 {
+			return Principal{}, errors.New("machine principal is inactive or has no scopes")
 		}
-		if principal.Status != "active" {
-			return Principal{}, errors.New("principal is not active")
+		expectedCredentialKind := map[string]string{
+			"agent": "agent_bearer",
+			"node": "node_bearer",
+			"service": "service_bearer",
+		}[principal.Kind]
+		if expectedCredentialKind == "" || principal.CredentialKind != expectedCredentialKind {
+			return Principal{}, errors.New("credential kind does not match machine principal type")
 		}
 		return principal, nil
 	}
