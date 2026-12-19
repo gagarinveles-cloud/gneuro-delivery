@@ -39,12 +39,14 @@ type jwk struct {
 }
 
 type JWKS struct {
-	url      string
-	client   *http.Client
-	interval time.Duration
-	mu       sync.RWMutex
-	keys     map[string]any
-	fetched  time.Time
+	url          string
+	client       *http.Client
+	interval     time.Duration
+	mu           sync.RWMutex
+	refreshMu    sync.Mutex
+	keys         map[string]any
+	fetched      time.Time
+	lastAttempt  time.Time
 }
 
 func NewJWKS(endpoint string, client *http.Client, refreshInterval time.Duration) (*JWKS, error) {
@@ -69,12 +71,20 @@ func (j *JWKS) Key(ctx context.Context, kid, alg string) (any, error) {
 	stale := time.Since(j.fetched) >= j.interval
 	j.mu.RUnlock()
 	if ok && !stale {
-		return key, nil
+		return validateKeyAlgorithm(key, alg)
+	}
+
+	// Unknown kid refreshes are throttled so random attacker-controlled kid
+	// values cannot turn every rejected request into an outbound HTTP call.
+	if !ok && !stale {
+		j.mu.RLock()
+		recentAttempt := time.Since(j.lastAttempt) < time.Minute
+		j.mu.RUnlock()
+		if recentAttempt {
+			return nil, ErrUnknownKey
+		}
 	}
 	if err := j.refresh(ctx); err != nil {
-		if ok {
-			return key, nil // Existing cached key remains usable during a transient refresh failure.
-		}
 		return nil, fmt.Errorf("refresh JWKS: %w", err)
 	}
 	j.mu.RLock()
@@ -83,6 +93,10 @@ func (j *JWKS) Key(ctx context.Context, kid, alg string) (any, error) {
 	if !ok {
 		return nil, ErrUnknownKey
 	}
+	return validateKeyAlgorithm(key, alg)
+}
+
+func validateKeyAlgorithm(key any, alg string) (any, error) {
 	switch alg {
 	case "ES256":
 		if _, ok := key.(*ecdsa.PublicKey); !ok {
@@ -99,6 +113,21 @@ func (j *JWKS) Key(ctx context.Context, kid, alg string) (any, error) {
 }
 
 func (j *JWKS) refresh(ctx context.Context) error {
+	j.refreshMu.Lock()
+	defer j.refreshMu.Unlock()
+
+	j.mu.RLock()
+	stale := time.Since(j.fetched) >= j.interval
+	recentAttempt := time.Since(j.lastAttempt) < time.Minute
+	j.mu.RUnlock()
+	if !stale && recentAttempt {
+		return nil
+	}
+
+	j.mu.Lock()
+	j.lastAttempt = time.Now()
+	j.mu.Unlock()
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, j.url, nil)
 	if err != nil {
 		return err
