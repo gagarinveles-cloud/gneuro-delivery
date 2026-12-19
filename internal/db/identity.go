@@ -34,9 +34,9 @@ func (r *IdentityResolver) ResolveHuman(ctx context.Context, authUserID, session
 func (r *IdentityResolver) ResolveAgent(ctx context.Context, tokenHash [32]byte) (auth.Principal, error) {
 	var p auth.Principal
 	err := r.pool.QueryRow(ctx, `
-		select principal_id::text, tenant_id::text, principal_type, status
+		select principal_id::text, tenant_id::text, principal_type, status, credential_kind, scopes
 		from gneuro_private.resolve_agent_credential($1::bytea)
-	`, tokenHash[:]).Scan(&p.ID, &p.TenantID, &p.Kind, &p.Status)
+	`, tokenHash[:]).Scan(&p.ID, &p.TenantID, &p.Kind, &p.Status, &p.CredentialKind, &p.Scopes)
 	if err != nil {
 		return auth.Principal{}, fmt.Errorf("resolve agent credential: %w", err)
 	}
