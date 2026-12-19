@@ -219,7 +219,10 @@ BEGIN
     CASE v_item.scope_type
       WHEN 'tenant' THEN v_scope_allowed := gneuro_private.api_has_tenant_role('admin');
       WHEN 'project' THEN v_scope_allowed := gneuro_private.api_can_access_project(v_item.project_id,'admin');
-      WHEN 'principal' THEN v_scope_allowed := v_item.owner_principal_id=gneuro_private.api_current_principal_id();
+      WHEN 'principal' THEN v_scope_allowed := (
+        v_item.owner_principal_id=gneuro_private.api_current_principal_id()
+        AND (gneuro_private.api_has_scope('memory:write') OR gneuro_private.api_has_tenant_role('admin'))
+      );
       WHEN 'system' THEN v_scope_allowed := gneuro_private.api_has_tenant_role('owner')
         AND gneuro_private.api_has_scope('memory:system:write');
     END CASE;
