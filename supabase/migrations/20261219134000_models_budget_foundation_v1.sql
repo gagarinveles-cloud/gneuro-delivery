@@ -111,7 +111,7 @@ CREATE TABLE models.budget_reservations (
   model_profile_id uuid NOT NULL,
   idempotency_key text NOT NULL,
   amount numeric(14,6) NOT NULL CHECK (amount>0),
-  status text NOT NULL DEFAULT 'reserved' CHECK (status IN ('reserved','settled','released')),
+  status text NOT NULL DEFAULT 'reserved' CHECK (status IN ('reserved','settled','released','expired')),
   expires_at timestamptz NOT NULL,
   settled_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -135,6 +135,8 @@ CREATE INDEX budget_reservations_project_fk_idx ON models.budget_reservations(te
 CREATE INDEX budget_reservations_task_fk_idx ON models.budget_reservations(tenant_id,project_id,task_id)
   WHERE task_id IS NOT NULL;
 CREATE INDEX budget_reservations_principal_idx ON models.budget_reservations(tenant_id,principal_id,status);
+CREATE INDEX budget_reservations_expiry_idx ON models.budget_reservations(tenant_id,expires_at)
+  WHERE status='reserved';
 CREATE INDEX budget_reservations_profile_fk_idx ON models.budget_reservations(tenant_id,model_profile_id);
 
 CREATE TABLE models.routing_decisions (
@@ -221,7 +223,7 @@ CREATE TABLE models.usage_ledger (
   budget_reservation_id uuid NOT NULL,
   model_call_id uuid,
   actor_principal_id uuid NOT NULL,
-  entry_type text NOT NULL CHECK (entry_type IN ('reserved','settled','released','overrun')),
+  entry_type text NOT NULL CHECK (entry_type IN ('reserved','settled','released','expired','overrun')),
   amount numeric(14,6) NOT NULL CHECK (amount>=0),
   currency char(3) NOT NULL,
   correlation_id uuid NOT NULL DEFAULT gen_random_uuid(),
@@ -309,6 +311,7 @@ DECLARE
   v_policy record;
   v_account record;
   v_existing record;
+  v_expired record;
   v_reservation uuid;
 BEGIN
   v_tenant := gneuro_private.api_current_tenant_id();
@@ -349,6 +352,26 @@ BEGIN
     RAISE EXCEPTION 'task is not accessible' USING ERRCODE='42501';
   END IF;
 
+  FOR v_expired IN
+    SELECT r.* FROM models.budget_reservations r
+    WHERE r.tenant_id=v_tenant AND r.status='reserved' AND r.expires_at<=clock_timestamp()
+    ORDER BY r.expires_at
+    LIMIT 100
+    FOR UPDATE SKIP LOCKED
+  LOOP
+    UPDATE models.budget_accounts
+       SET reserved=greatest(reserved-v_expired.amount,0),updated_at=clock_timestamp()
+     WHERE id=v_expired.budget_account_id AND tenant_id=v_expired.tenant_id;
+    UPDATE models.budget_reservations
+       SET status='expired',settled_at=clock_timestamp()
+     WHERE id=v_expired.id;
+    INSERT INTO models.usage_ledger (
+      tenant_id,budget_reservation_id,actor_principal_id,entry_type,amount,currency
+    )
+    SELECT v_expired.tenant_id,v_expired.id,v_actor,'expired',v_expired.amount,ba.currency
+    FROM models.budget_accounts ba WHERE ba.id=v_expired.budget_account_id;
+  END LOOP;
+
   SELECT r.* INTO v_existing
   FROM models.budget_reservations r
   WHERE r.tenant_id=v_tenant AND r.principal_id=v_actor AND r.idempotency_key=p_idempotency_key
@@ -383,6 +406,23 @@ BEGIN
   IF v_account.overrun THEN RAISE EXCEPTION 'monthly model budget is frozen after an overrun' USING ERRCODE='55000'; END IF;
   IF v_account.spent+v_account.reserved+p_estimated_amount > v_account.hard_limit-v_account.reserve_floor THEN
     RAISE EXCEPTION 'monthly spendable model budget exceeded' USING ERRCODE='54000';
+  END IF;
+
+  -- Recheck after the account lock so concurrent identical idempotency keys return the first reservation.
+  SELECT r.* INTO v_existing
+  FROM models.budget_reservations r
+  WHERE r.tenant_id=v_tenant AND r.principal_id=v_actor AND r.idempotency_key=p_idempotency_key
+  FOR UPDATE;
+  IF FOUND THEN
+    IF v_existing.amount=p_estimated_amount
+       AND v_existing.model_profile_id=p_model_profile_id
+       AND v_existing.task_id IS NOT DISTINCT FROM p_task_id
+       AND v_existing.project_id IS NOT DISTINCT FROM v_project
+       AND v_existing.status='reserved'
+       AND v_existing.expires_at>clock_timestamp() THEN
+      RETURN v_existing.id;
+    END IF;
+    RAISE EXCEPTION 'idempotency key already used for a different or completed reservation' USING ERRCODE='23505';
   END IF;
 
   INSERT INTO models.budget_reservations (
@@ -465,6 +505,7 @@ DECLARE
   v_call uuid;
   v_overrun numeric(14,6);
   v_cap_overrun numeric(14,6);
+  v_total_overrun numeric(14,6);
 BEGIN
   SELECT r.* INTO v_reservation
   FROM models.budget_reservations r
@@ -478,7 +519,12 @@ BEGIN
      AND NOT gneuro_private.api_has_tenant_role('admin') THEN
     RAISE EXCEPTION 'not authorized to settle this reservation' USING ERRCODE='42501';
   END IF;
-  IF p_input_tokens<0 OR p_output_tokens<0 OR p_actual_cost IS NULL OR p_actual_cost<0
+  IF NOT gneuro_private.api_has_tenant_role('admin')
+     AND NOT gneuro_private.api_has_scope('models:call') THEN
+    RAISE EXCEPTION 'missing models:call scope' USING ERRCODE='42501';
+  END IF;
+  IF p_input_tokens IS NULL OR p_output_tokens IS NULL OR p_latency_ms IS NULL
+     OR p_input_tokens<0 OR p_output_tokens<0 OR p_actual_cost IS NULL OR p_actual_cost<0
      OR p_latency_ms<0 OR p_outcome NOT IN ('succeeded','failed','timeout','cancelled') THEN
     RAISE EXCEPTION 'invalid model call metrics' USING ERRCODE='22023';
   END IF;
@@ -504,14 +550,20 @@ BEGIN
   FROM models.budget_accounts ba
   WHERE ba.id=v_reservation.budget_account_id AND ba.tenant_id=v_reservation.tenant_id
   FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'budget account not found' USING ERRCODE='P0002'; END IF;
   v_overrun := greatest(p_actual_cost-v_reservation.amount,0);
-  v_cap_overrun := greatest(v_account.spent+p_actual_cost-(v_account.hard_limit-v_account.reserve_floor),0);
+  v_cap_overrun := greatest(
+    v_account.spent+greatest(v_account.reserved-v_reservation.amount,0)+p_actual_cost
+      -(v_account.hard_limit-v_account.reserve_floor),
+    0
+  );
+  v_total_overrun := greatest(v_overrun,v_cap_overrun);
 
   UPDATE models.budget_accounts
      SET reserved=greatest(reserved-v_reservation.amount,0),
          spent=spent+p_actual_cost,
-         overrun=overrun OR v_overrun>0 OR v_cap_overrun>0,
-         overrun_amount=overrun_amount+v_overrun+v_cap_overrun,
+         overrun=overrun OR v_total_overrun>0,
+         overrun_amount=overrun_amount+v_total_overrun,
          updated_at=clock_timestamp()
    WHERE id=v_account.id AND tenant_id=v_reservation.tenant_id;
 
@@ -526,7 +578,7 @@ BEGIN
     gneuro_private.api_current_principal_id(),'settled',p_actual_cost,v_account.currency,
     coalesce(p_correlation_id,gen_random_uuid())
   );
-  IF v_overrun+v_cap_overrun>0 THEN
+  IF v_total_overrun>0 THEN
     INSERT INTO models.usage_ledger (
       tenant_id,budget_reservation_id,model_call_id,actor_principal_id,entry_type,amount,currency,correlation_id
     ) VALUES (
