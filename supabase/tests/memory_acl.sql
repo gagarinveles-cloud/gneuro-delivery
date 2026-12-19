@@ -3,6 +3,9 @@
 
 BEGIN;
 
+INSERT INTO core.tenants (tenant_key,display_name,status)
+VALUES ('test-tenant-b-memory','Memory test tenant B','active');
+
 INSERT INTO core.projects (tenant_id,project_key,name,status)
 SELECT id,'memory-test-project','Memory test project','active'
 FROM core.tenants WHERE tenant_key='gp-neuro';
@@ -25,7 +28,7 @@ WHERE p.principal_key='human:memory-reviewer';
 
 GRANT gpneuro_api_login TO postgres;
 SELECT set_config('test.tenant_id',(SELECT id::text FROM core.tenants WHERE tenant_key='gp-neuro'),true);
-SELECT set_config('test.tenant_b_id',(SELECT id::text FROM core.tenants WHERE tenant_key='test-tenant-b-tasks'),true);
+SELECT set_config('test.tenant_b_id',(SELECT id::text FROM core.tenants WHERE tenant_key='test-tenant-b-memory'),true);
 SELECT set_config('test.project_id',(SELECT id::text FROM core.projects WHERE project_key='memory-test-project'),true);
 SELECT set_config('test.owner_id',(SELECT principal_id::text FROM identity.role_bindings WHERE role_key='owner' AND revoked_at IS NULL LIMIT 1),true);
 SELECT set_config('test.agent_id',(SELECT id::text FROM identity.principals WHERE principal_key='agent:memory-test'),true);
@@ -191,11 +194,6 @@ BEGIN
     WHERE id=current_setting('test.system_grant_id')::uuid AND revoked_at IS NULL
   ) THEN RAISE EXCEPTION 'memory grant revocation failed'; END IF;
 
-  PERFORM set_config('test.system_grant_id',
-    memory.grant_memory_access(
-      current_setting('test.system_item_id')::uuid,
-      current_setting('test.agent_id')::uuid,'read',NULL
-    )::text,true);
 END
 $owner_mutations$;
 
@@ -227,6 +225,23 @@ BEGIN
   END IF;
 END
 $revoked_test$;
+
+SELECT set_config('app.principal_id',current_setting('test.owner_id'),true);
+SELECT set_config('app.scopes','["memory:system:write","memory:system:grant","memory:system:review"]',true);
+SELECT set_config('test.system_grant_new',
+  memory.grant_memory_access(
+    current_setting('test.system_item_id')::uuid,
+    current_setting('test.agent_id')::uuid,'read',NULL
+  )::text,true);
+SELECT set_config('app.principal_id',current_setting('test.agent_id'),true);
+SELECT set_config('app.scopes','["memory:write"]',true);
+DO $regrant_test$
+BEGIN
+  IF NOT gneuro_private.api_can_access_memory_item(current_setting('test.system_item_id')::uuid,'read') THEN
+    RAISE EXCEPTION 'regrant after revocation did not restore memory access';
+  END IF;
+END
+$regrant_test$;
 
 SELECT set_config('app.tenant_id',current_setting('test.tenant_b_id'),true);
 DO $cross_tenant$
