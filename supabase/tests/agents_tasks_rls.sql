@@ -118,6 +118,27 @@ BEGIN
     RAISE EXCEPTION 'agent can access unassigned task';
   END IF;
 
+  PERFORM set_config('app.scopes','[]',true);
+  BEGIN
+    PERFORM tasks.claim_task(current_setting('test.task_id')::uuid,60);
+    RAISE EXCEPTION 'task claim without scope unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO tasks.task_artifacts (
+      tenant_id,project_id,task_id,created_by_principal_id,artifact_type,object_key,sha256
+    ) VALUES (
+      current_setting('test.tenant_id')::uuid,
+      current_setting('test.project_id')::uuid,
+      current_setting('test.task_id')::uuid,
+      current_setting('test.agent_id')::uuid,
+      'test','test-artifact-denied','test-sha256'
+    );
+    RAISE EXCEPTION 'artifact insert without scope unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  PERFORM set_config('app.scopes','["tasks:claim","tasks:renew","tasks:complete","tasks:artifact:write","conversations:write"]',true);
+
   UPDATE tasks.tasks SET title='agent direct update' WHERE id=current_setting('test.task_id')::uuid;
   GET DIAGNOSTICS n = ROW_COUNT;
   IF n <> 0 THEN RAISE EXCEPTION 'agent direct task update was not denied'; END IF;
@@ -139,7 +160,22 @@ BEGIN
   EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
   END;
 
+  PERFORM set_config('app.scopes','["tasks:claim"]',true);
+  BEGIN
+    PERFORM tasks.renew_task_lease(current_setting('test.task_id')::uuid,v_token,60);
+    RAISE EXCEPTION 'lease renewal without scope unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  PERFORM set_config('app.scopes','["tasks:claim","tasks:renew","tasks:complete","tasks:artifact:write","conversations:write"]',true);
   PERFORM tasks.renew_task_lease(current_setting('test.task_id')::uuid,v_token,60);
+
+  PERFORM set_config('app.scopes','["tasks:claim","tasks:renew"]',true);
+  BEGIN
+    PERFORM tasks.complete_task(current_setting('test.task_id')::uuid,v_token,'succeeded','{"ok":true}');
+    RAISE EXCEPTION 'task completion without scope unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  PERFORM set_config('app.scopes','["tasks:claim","tasks:renew","tasks:complete","tasks:artifact:write","conversations:write"]',true);
   PERFORM tasks.complete_task(current_setting('test.task_id')::uuid,v_token,'succeeded','{"ok":true}');
 
   IF (SELECT status FROM tasks.tasks WHERE id=current_setting('test.task_id')::uuid) <> 'succeeded' THEN
