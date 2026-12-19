@@ -281,12 +281,24 @@ BEGIN
      OR p_reserve_floor<0 OR p_reserve_floor>=p_hard_limit THEN
     RAISE EXCEPTION 'invalid budget limits' USING ERRCODE='22023';
   END IF;
+  IF EXISTS (
+    SELECT 1 FROM models.budget_accounts ba
+    WHERE ba.tenant_id=gneuro_private.api_current_tenant_id()
+      AND ba.period_start=date_trunc('month',statement_timestamp())::date
+      AND ba.spent+ba.reserved>p_hard_limit-p_reserve_floor
+  ) THEN
+    RAISE EXCEPTION 'new budget policy is below current month committed spend/reservations' USING ERRCODE='54000';
+  END IF;
   UPDATE models.budget_policies
      SET hard_limit=p_hard_limit,reserve_floor=p_reserve_floor,
          updated_by_principal_id=gneuro_private.api_current_principal_id(),
          updated_at=clock_timestamp()
    WHERE tenant_id=gneuro_private.api_current_tenant_id();
   IF NOT FOUND THEN RAISE EXCEPTION 'budget policy not configured' USING ERRCODE='P0002'; END IF;
+  UPDATE models.budget_accounts
+     SET hard_limit=p_hard_limit,reserve_floor=p_reserve_floor,updated_at=clock_timestamp()
+   WHERE tenant_id=gneuro_private.api_current_tenant_id()
+     AND period_start=date_trunc('month',statement_timestamp())::date;
 END;
 $fn$;
 
