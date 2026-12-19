@@ -463,6 +463,35 @@ BEGIN
 END;
 $fn$;
 
+CREATE OR REPLACE FUNCTION gneuro_private.validate_agent_instance()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  v_principal_type text;
+  v_approval_state text;
+BEGIN
+  SELECT p.principal_type INTO v_principal_type
+  FROM identity.principals p
+  WHERE p.id=NEW.principal_id AND p.tenant_id=NEW.tenant_id AND p.status='active';
+  IF NOT FOUND THEN RAISE EXCEPTION 'agent principal is missing or inactive' USING ERRCODE='23503'; END IF;
+  IF (NEW.runtime_kind IN ('local','cloud') AND v_principal_type<>'agent')
+     OR (NEW.runtime_kind='service' AND v_principal_type<>'service')
+     OR (NEW.runtime_kind='node' AND v_principal_type<>'node') THEN
+    RAISE EXCEPTION 'runtime kind does not match principal type' USING ERRCODE='23514';
+  END IF;
+  SELECT pv.approval_state INTO v_approval_state
+  FROM agents.persona_versions pv
+  WHERE pv.id=NEW.persona_version_id AND pv.tenant_id=NEW.tenant_id;
+  IF NOT FOUND OR v_approval_state<>'approved' THEN
+    RAISE EXCEPTION 'agent instance must pin an approved persona version' USING ERRCODE='23514';
+  END IF;
+  RETURN NEW;
+END;
+$fn$;
+
 CREATE TRIGGER task_events_set_context
 BEFORE INSERT ON tasks.task_events
 FOR EACH ROW EXECUTE FUNCTION gneuro_private.set_task_event_context();
@@ -491,6 +520,10 @@ CREATE TRIGGER persona_versions_approved_immutable
 BEFORE UPDATE OR DELETE ON agents.persona_versions
 FOR EACH ROW EXECUTE FUNCTION gneuro_private.protect_approved_persona_version();
 
+CREATE TRIGGER agent_instances_validate
+BEFORE INSERT OR UPDATE ON agents.agent_instances
+FOR EACH ROW EXECUTE FUNCTION gneuro_private.validate_agent_instance();
+
 ALTER TABLE agents.personas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE agents.personas FORCE ROW LEVEL SECURITY;
 ALTER TABLE agents.persona_versions ENABLE ROW LEVEL SECURITY;
@@ -516,14 +549,42 @@ ALTER TABLE tasks.conversation_messages FORCE ROW LEVEL SECURITY;
 
 CREATE POLICY personas_runtime_select ON agents.personas
   FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND gneuro_private.api_has_tenant_role('viewer'));
+  USING (
+    tenant_id=gneuro_private.api_current_tenant_id()
+    AND (
+      gneuro_private.api_has_tenant_role('viewer')
+      OR EXISTS (
+        SELECT 1
+        FROM agents.persona_versions pv
+        JOIN agents.agent_instances ai
+          ON ai.tenant_id=pv.tenant_id AND ai.persona_version_id=pv.id
+        WHERE pv.tenant_id=agents.personas.tenant_id
+          AND pv.persona_id=agents.personas.id
+          AND ai.principal_id=gneuro_private.api_current_principal_id()
+      )
+    )
+  );
 
 CREATE POLICY persona_versions_runtime_select ON agents.persona_versions
   FOR SELECT TO gpneuro_api
-  USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND gneuro_private.api_has_tenant_role('viewer')
-    AND (approval_state='approved' OR gneuro_private.api_has_tenant_role('admin')));
+  USING (
+    tenant_id=gneuro_private.api_current_tenant_id()
+    AND (
+      gneuro_private.api_has_tenant_role('admin')
+      OR (
+        approval_state='approved'
+        AND (
+          gneuro_private.api_has_tenant_role('viewer')
+          OR EXISTS (
+            SELECT 1 FROM agents.agent_instances ai
+            WHERE ai.tenant_id=agents.persona_versions.tenant_id
+              AND ai.persona_version_id=agents.persona_versions.id
+              AND ai.principal_id=gneuro_private.api_current_principal_id()
+          )
+        )
+      )
+    )
+  );
 
 CREATE POLICY agent_instances_runtime_select ON agents.agent_instances
   FOR SELECT TO gpneuro_api
@@ -660,6 +721,7 @@ REVOKE ALL ON FUNCTION gneuro_private.set_conversation_sender() FROM PUBLIC,anon
 REVOKE ALL ON FUNCTION gneuro_private.protect_task_identity() FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION gneuro_private.protect_task_step_identity() FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION gneuro_private.protect_approved_persona_version() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION gneuro_private.validate_agent_instance() FROM PUBLIC,anon,authenticated,service_role;
 
 GRANT EXECUTE ON FUNCTION gneuro_private.api_can_access_task(uuid,text) TO gpneuro_api;
 GRANT EXECUTE ON FUNCTION gneuro_private.api_is_conversation_member(uuid) TO gpneuro_api;
