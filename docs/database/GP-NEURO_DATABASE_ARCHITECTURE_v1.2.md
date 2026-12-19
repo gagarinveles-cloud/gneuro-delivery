@@ -1,6 +1,6 @@
 # GP-neuro Database Architecture v1.2
 
-**Status:** Draft architecture and migration contract. No SQL has been applied to Test or Production.
+**Status:** Draft architecture and migration contract. The first additive identity foundation phase has been applied to Test only; remaining target schemas are not yet applied. Production remains read-only.
 **Reviewed:** 2026-12-19.
 **Test project:** qwommrrrgtxfkduzhwde.
 **Production project:** ngqrbtmlqjoffnvgstcq (read-only).
@@ -137,11 +137,15 @@ Business CRM, knowledge document corpus, embeddings and pgvector are deferred. D
 
 - Both PostgreSQL 17.12.0.002, eu-west-1, active healthy.
 - Test public base tables: 16; Production: 16. Test-only gpneuro_oidc_probe and Production-only project_journal.
+- Test now has private `core` and `identity` schemas from the identity foundation migration; Production has neither target schema.
 - Test user_roles 3 rows, agent_messages 6, audit_log 9; Production user_roles 1, agent_messages 1, audit_log 0, project_journal 4.
 - Both command catalogs have 5 rows but different checksums/configuration. Both commands tables are empty.
 - Test command catalog enables only logs_tail; service_start/service_stop/service_restart/update_and_restart_api are disabled. Keep disabled.
 - Test has active OIDC POC Edge Function verify_jwt=false, wildcard CORS and secret-gated token mint. Do not promote.
 - Test gpneuro_api_poc is NOLOGIN, NOINHERIT, NOBYPASSRLS, no role memberships, and has privileges only on gpneuro_poc.tenant_probe. It is not a live runtime role and has no access to actual application tables.
+- Separate target roles `gpneuro_api` and `gpneuro_api_login` now exist in Test as NOLOGIN roles; the login role inherits the API group. It has no password and cannot accept connections yet.
+- Test identity foundation backfilled 3 Auth users, 3 role bindings and 3 source mappings. No credentials or projects were seeded. The two applied migration versions are `20261219125944` and `20261219130103`.
+- Test RLS assertions passed under the actual `gpneuro_api_login` role via temporary membership inside a rolled-back test transaction: owner visibility, viewer self-only identity, cross-tenant denial, project ownership, credential table denial and session resolver. Synthetic test rows and temporary membership were rolled back.
 - Test citext is not installed; use text + lower(email).
 - Test gneuro_private schema USAGE is granted to authenticated for two RLS helpers only; no anon execute. Keep helpers narrow.
 - Supabase-managed supabase_admin default ACLs in public are broad. Application migrations must be owned/run by hardened postgres role with its explicit restrictive default privileges; do not create application objects as supabase_admin.
