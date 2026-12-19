@@ -430,8 +430,11 @@ BEGIN
       v_allowed := p_project_id IS NOT NULL AND p_owner_principal_id IS NULL
         AND gneuro_private.api_can_access_project(p_project_id,'admin');
     WHEN 'principal' THEN
-      v_allowed := p_project_id IS NULL AND p_owner_principal_id=v_actor
-        AND (gneuro_private.api_has_scope('memory:write') OR gneuro_private.api_has_tenant_role('admin'));
+      v_allowed := p_project_id IS NULL AND p_owner_principal_id IS NOT NULL
+        AND (
+          (p_owner_principal_id=v_actor AND gneuro_private.api_has_scope('memory:write'))
+          OR gneuro_private.api_has_tenant_role('admin')
+        );
     WHEN 'system' THEN
       v_allowed := p_project_id IS NULL AND p_owner_principal_id IS NULL
         AND gneuro_private.api_has_tenant_role('owner')
