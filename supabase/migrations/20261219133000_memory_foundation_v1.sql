@@ -222,7 +222,8 @@ BEGIN
       WHEN 'tenant' THEN v_scope_allowed := gneuro_private.api_has_tenant_role('admin');
       WHEN 'project' THEN v_scope_allowed := gneuro_private.api_can_access_project(v_item.project_id,'admin');
       WHEN 'principal' THEN v_scope_allowed := v_item.owner_principal_id=gneuro_private.api_current_principal_id();
-      WHEN 'system' THEN v_scope_allowed := false;
+      WHEN 'system' THEN v_scope_allowed := gneuro_private.api_has_tenant_role('owner')
+        AND gneuro_private.api_has_scope('memory:system:write');
     END CASE;
   END IF;
   IF v_scope_allowed THEN RETURN true; END IF;
@@ -265,17 +266,36 @@ BEGIN
     IF NOT gneuro_private.api_can_access_memory_item(NEW.memory_item_id,'update') THEN
       RAISE EXCEPTION 'principal cannot append event to this memory item' USING ERRCODE='42501';
     END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM memory.memory_items i
+      WHERE i.id=NEW.memory_item_id AND i.tenant_id=NEW.tenant_id
+        AND i.scope_type=NEW.scope_type
+        AND i.project_id IS NOT DISTINCT FROM NEW.project_id
+        AND i.owner_principal_id IS NOT DISTINCT FROM NEW.owner_principal_id
+    ) THEN
+      RAISE EXCEPTION 'memory event scope does not match item scope' USING ERRCODE='23514';
+    END IF;
   ELSE
     IF NEW.scope_type='tenant' AND NOT gneuro_private.api_has_tenant_role('admin')
        AND NOT gneuro_private.api_has_scope('memory:event:write') THEN
       RAISE EXCEPTION 'missing memory event write permission' USING ERRCODE='42501';
     ELSIF NEW.scope_type='project'
-       AND NOT gneuro_private.api_can_access_project(NEW.project_id,'admin')
-       AND NOT gneuro_private.api_has_scope('memory:event:write') THEN
+       AND (
+         NOT gneuro_private.api_can_access_project(NEW.project_id,'viewer')
+         OR (
+           NOT gneuro_private.api_can_access_project(NEW.project_id,'admin')
+           AND NOT gneuro_private.api_has_scope('memory:event:write')
+         )
+       ) THEN
       RAISE EXCEPTION 'missing project memory event write permission' USING ERRCODE='42501';
     ELSIF NEW.scope_type='principal'
-       AND NEW.owner_principal_id<>v_actor
-       AND NOT gneuro_private.api_has_scope('memory:event:write') THEN
+       AND (
+         NEW.owner_principal_id<>v_actor
+         OR (
+           NOT gneuro_private.api_has_scope('memory:event:write')
+           AND NOT gneuro_private.api_has_tenant_role('admin')
+         )
+       ) THEN
       RAISE EXCEPTION 'missing principal memory event write permission' USING ERRCODE='42501';
     ELSIF NEW.scope_type='system'
        AND NOT gneuro_private.api_has_scope('memory:system:write') THEN
@@ -500,7 +520,8 @@ DECLARE
 BEGIN
   v_actor := gneuro_private.api_current_principal_id();
   IF v_actor IS NULL OR p_target_principal_id IS NULL OR p_target_principal_id=v_actor
-     OR p_permission NOT IN ('read','propose','update') THEN
+     OR p_permission NOT IN ('read','propose','update')
+     OR (p_expires_at IS NOT NULL AND p_expires_at<=statement_timestamp()) THEN
     RAISE EXCEPTION 'invalid or self-directed memory grant' USING ERRCODE='22023';
   END IF;
   SELECT i.* INTO v_item
@@ -593,10 +614,17 @@ BEGIN
   WHERE i.id=p_memory_item_id AND i.tenant_id=gneuro_private.api_current_tenant_id()
   FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'memory item not found' USING ERRCODE='P0002'; END IF;
-  IF NOT (
+  IF v_item.scope_type='system' THEN
+    IF NOT gneuro_private.api_has_tenant_role('owner')
+       OR NOT gneuro_private.api_has_scope('memory:system:review') THEN
+      RAISE EXCEPTION 'system memory review requires owner and memory:system:review scope' USING ERRCODE='42501';
+    END IF;
+  ELSIF NOT (
     gneuro_private.api_has_tenant_role('admin')
     OR (v_item.project_id IS NOT NULL AND gneuro_private.api_can_access_project(v_item.project_id,'admin'))
-  ) THEN RAISE EXCEPTION 'memory review requires project/tenant admin' USING ERRCODE='42501'; END IF;
+  ) THEN
+    RAISE EXCEPTION 'memory review requires project/tenant admin' USING ERRCODE='42501';
+  END IF;
   SELECT v.created_by_principal_id INTO v_creator
   FROM memory.memory_item_versions v
   WHERE v.id=p_memory_version_id AND v.memory_item_id=p_memory_item_id AND v.tenant_id=v_item.tenant_id;
