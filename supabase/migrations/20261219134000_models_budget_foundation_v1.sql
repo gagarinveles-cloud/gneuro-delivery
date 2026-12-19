@@ -40,7 +40,8 @@ CREATE TABLE models.model_profiles (
   tenant_id uuid NOT NULL,
   profile_key text NOT NULL,
   model_catalog_id uuid NOT NULL,
-  parameters jsonb NOT NULL DEFAULT '{}',
+  parameters jsonb NOT NULL DEFAULT '{}'
+    CHECK (NOT (parameters ?| ARRAY['api_key','token','secret','password','authorization'])),
   max_output_tokens integer NOT NULL CHECK (max_output_tokens BETWEEN 1 AND 131072),
   enabled boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -58,7 +59,8 @@ CREATE TABLE models.routing_policies (
   policy_key text NOT NULL,
   version integer NOT NULL CHECK (version>0),
   mode text NOT NULL CHECK (mode IN ('deterministic')),
-  config jsonb NOT NULL DEFAULT '{}',
+  config jsonb NOT NULL DEFAULT '{}'
+    CHECK (NOT (config ?| ARRAY['api_key','token','secret','password','authorization'])),
   status text NOT NULL CHECK (status IN ('draft','active','retired')),
   created_by_principal_id uuid NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -403,6 +405,7 @@ BEGIN
   FROM models.budget_accounts ba
   WHERE ba.tenant_id=v_tenant AND ba.period_start=v_period_start
   FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'budget account could not be initialized' USING ERRCODE='P0002'; END IF;
   -- Recheck after the account lock so concurrent identical idempotency keys return the first reservation.
   SELECT r.* INTO v_existing
   FROM models.budget_reservations r
@@ -460,8 +463,10 @@ BEGIN
   WHERE r.id=p_reservation_id
     AND r.tenant_id=gneuro_private.api_current_tenant_id()
   FOR UPDATE;
-  IF NOT FOUND OR v_reservation.status<>'reserved' THEN
-    RAISE EXCEPTION 'active budget reservation not found' USING ERRCODE='P0002';
+  IF NOT FOUND THEN RAISE EXCEPTION 'budget reservation not found' USING ERRCODE='P0002'; END IF;
+  IF v_reservation.status='released' THEN RETURN; END IF;
+  IF v_reservation.status<>'reserved' THEN
+    RAISE EXCEPTION 'budget reservation is not active' USING ERRCODE='55000';
   END IF;
   IF v_reservation.principal_id<>gneuro_private.api_current_principal_id()
      AND NOT gneuro_private.api_has_tenant_role('admin') THEN
@@ -512,8 +517,15 @@ BEGIN
   WHERE r.id=p_reservation_id
     AND r.tenant_id=gneuro_private.api_current_tenant_id()
   FOR UPDATE;
-  IF NOT FOUND OR v_reservation.status<>'reserved' THEN
-    RAISE EXCEPTION 'active budget reservation not found' USING ERRCODE='P0002';
+  IF NOT FOUND THEN RAISE EXCEPTION 'budget reservation not found' USING ERRCODE='P0002'; END IF;
+  IF v_reservation.status='settled' THEN
+    SELECT mc.id INTO v_call FROM models.model_calls mc
+    WHERE mc.tenant_id=v_reservation.tenant_id AND mc.budget_reservation_id=v_reservation.id;
+    IF FOUND THEN RETURN v_call; END IF;
+    RAISE EXCEPTION 'settled reservation has no model call record' USING ERRCODE='55000';
+  END IF;
+  IF v_reservation.status<>'reserved' THEN
+    RAISE EXCEPTION 'budget reservation is not active' USING ERRCODE='55000';
   END IF;
   IF v_reservation.principal_id<>gneuro_private.api_current_principal_id()
      AND NOT gneuro_private.api_has_tenant_role('admin') THEN
@@ -617,7 +629,9 @@ BEGIN
      AND NOT gneuro_private.api_has_scope('models:call') THEN
     RAISE EXCEPTION 'missing models:call scope' USING ERRCODE='42501';
   END IF;
-  IF p_reason IS NULL OR length(p_reason)>2000 OR p_estimated_cost IS NULL OR p_estimated_cost<0 THEN
+  IF p_policy_key IS NULL OR p_policy_version IS NULL OR p_model_profile_id IS NULL
+     OR p_selected IS NULL OR p_reason IS NULL OR length(p_reason)>2000
+     OR p_estimated_cost IS NULL OR p_estimated_cost<0 THEN
     RAISE EXCEPTION 'invalid routing decision payload' USING ERRCODE='22023';
   END IF;
   v_project := p_project_id;
