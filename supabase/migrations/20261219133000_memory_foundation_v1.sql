@@ -453,7 +453,7 @@ BEGIN
     tenant_id,memory_item_id,version,content,content_format,source_refs,content_sha256,created_by_principal_id
   ) VALUES (
     v_tenant,v_item,1,p_content,p_content_format,coalesce(p_source_refs,'[]'),
-    encode(public.digest(convert_to(p_content,'UTF8'),'sha256'),'hex'),v_actor
+    encode(extensions.digest(convert_to(p_content,'UTF8'),'sha256'),'hex'),v_actor
   ) RETURNING id INTO v_version;
 
   UPDATE memory.memory_items SET current_version_id=v_version,updated_at=clock_timestamp()
@@ -513,7 +513,7 @@ BEGIN
     tenant_id,memory_item_id,version,content,content_format,source_refs,content_sha256,created_by_principal_id
   ) VALUES (
     v_item.tenant_id,v_item.id,v_version_number,p_content,p_content_format,coalesce(p_source_refs,'[]'),
-    encode(public.digest(convert_to(p_content,'UTF8'),'sha256'),'hex'),
+    encode(extensions.digest(convert_to(p_content,'UTF8'),'sha256'),'hex'),
     gneuro_private.api_current_principal_id()
   ) RETURNING id INTO v_version_id;
   UPDATE memory.memory_items
@@ -524,7 +524,7 @@ BEGIN
   ) VALUES (
     v_item.tenant_id,v_item.id,v_item.scope_type,v_item.project_id,v_item.owner_principal_id,
     gneuro_private.api_current_principal_id(),'memory_version_added',
-    jsonb_build_object('version',v_version_number,'content_sha256',encode(public.digest(convert_to(p_content,'UTF8'),'sha256'),'hex'))
+    jsonb_build_object('version',v_version_number,'content_sha256',encode(extensions.digest(convert_to(p_content,'UTF8'),'sha256'),'hex'))
   );
   RETURN v_version_id;
 END;
