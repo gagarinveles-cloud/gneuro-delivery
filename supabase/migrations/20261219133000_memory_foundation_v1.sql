@@ -264,7 +264,16 @@ BEGIN
     RAISE EXCEPTION 'memory event tenant mismatch' USING ERRCODE='42501';
   END IF;
   IF NEW.memory_item_id IS NOT NULL THEN
-    IF NOT gneuro_private.api_can_access_memory_item(NEW.memory_item_id,'update') THEN
+    IF NOT gneuro_private.api_can_access_memory_item(NEW.memory_item_id,'update')
+       AND NOT (
+         NEW.scope_type='system'
+         AND gneuro_private.api_has_tenant_role('owner')
+         AND (
+           gneuro_private.api_has_scope('memory:system:write')
+           OR gneuro_private.api_has_scope('memory:system:grant')
+           OR gneuro_private.api_has_scope('memory:system:review')
+         )
+       ) THEN
       RAISE EXCEPTION 'principal cannot append event to this memory item' USING ERRCODE='42501';
     END IF;
     IF NOT EXISTS (
