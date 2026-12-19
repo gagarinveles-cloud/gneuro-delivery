@@ -57,5 +57,11 @@ func (v *JWTVerifier) Verify(ctx context.Context, raw string) (*SupabaseClaims, 
 	if !uuidPattern.MatchString(claims.Subject) {
 		return nil, errors.New("JWT subject is not a valid user UUID")
 	}
+	// Supabase session_id is checked against auth.sessions by the private
+	// resolver so a signed-out/deleted session is not trusted only because
+	// its access token has not expired yet.
+	if !uuidPattern.MatchString(claims.SessionID) {
+		return nil, errors.New("JWT session_id is missing or invalid")
+	}
 	return claims, nil
 }
