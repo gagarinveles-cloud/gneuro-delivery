@@ -92,6 +92,10 @@ SET search_path = ''
 AS $fn$
 DECLARE v_id uuid; v_actor_type text;
 BEGIN
+  IF p_tenant_id IS DISTINCT FROM gneuro_private.api_current_tenant_id()
+     OR p_actor_id IS DISTINCT FROM gneuro_private.api_current_principal_id() THEN
+    RAISE EXCEPTION 'source audit actor/tenant must match transaction principal context' USING ERRCODE='42501';
+  END IF;
   SELECT p.principal_type INTO v_actor_type
   FROM identity.principals p
   WHERE p.tenant_id=p_tenant_id AND p.id=p_actor_id AND p.status='active';
