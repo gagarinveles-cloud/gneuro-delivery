@@ -219,6 +219,7 @@ END
 $approve_second$;
 
 SELECT set_config('app.principal_id',current_setting('test.node_principal_id'),true);
+SELECT set_config('app.scopes','["ops:command:read","ops:command:execute","ops:node:telemetry","ops:node:outbox"]',true);
 DO $claim_second$
 DECLARE v_command record;
 BEGIN
@@ -258,6 +259,7 @@ END
 $catalog_change$;
 
 SELECT set_config('app.principal_id',current_setting('test.node_principal_id'),true);
+SELECT set_config('app.scopes','["ops:command:read","ops:command:execute","ops:node:telemetry","ops:node:outbox"]',true);
 DO $stale_finish$
 BEGIN
   BEGIN
@@ -292,6 +294,7 @@ SELECT ops.confirm_command(
 );
 
 SELECT set_config('app.principal_id',current_setting('test.node_principal_id'),true);
+SELECT set_config('app.scopes','["ops:command:read","ops:command:execute","ops:node:telemetry","ops:node:outbox"]',true);
 DO $claim_fourth$
 DECLARE v_command record;
 BEGIN
@@ -315,6 +318,7 @@ END
 $disable_node$;
 
 SELECT set_config('app.principal_id',current_setting('test.node_principal_id'),true);
+SELECT set_config('app.scopes','["ops:command:read","ops:command:execute","ops:node:telemetry","ops:node:outbox"]',true);
 DO $disabled_finish$
 BEGIN
   BEGIN
