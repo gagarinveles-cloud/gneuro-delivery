@@ -421,7 +421,7 @@ BEGIN
  IF current_ver IS NOT NULL AND EXISTS(SELECT 1 FROM knowledge.document_versions dv WHERE dv.tenant_id=tenant AND dv.id=current_ver AND dv.content_hash=hash) THEN
   docver:=current_ver;
  ELSE
-  SELECT coalesce(max(version),0)+1 INTO doc_ver FROM knowledge.document_versions WHERE tenant_id=tenant AND document_id=doc;
+  SELECT coalesce(max(dv.version),0)+1 INTO doc_ver FROM knowledge.document_versions dv WHERE dv.tenant_id=tenant AND dv.document_id=doc;
   INSERT INTO knowledge.document_versions(tenant_id,document_id,source_version_id,version,body,content_hash,metadata,created_by_principal_id)
   VALUES(tenant,doc,srcver,doc_ver,body,hash,p_metadata,actor) RETURNING id INTO docver;
   INSERT INTO knowledge.document_chunks(tenant_id,project_id,document_id,document_version_id,chunk_index,content,language,token_count,content_hash)
