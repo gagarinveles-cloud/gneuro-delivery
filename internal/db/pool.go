@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -15,8 +16,8 @@ func Open(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	}
 	cfg.MaxConns = 8
 	cfg.MinConns = 1
-	cfg.MaxConnLifetime = 30 * 60 * 1e9
-	cfg.MaxConnIdleTime = 5 * 60 * 1e9
+	cfg.MaxConnLifetime = 30 * time.Minute
+	cfg.MaxConnIdleTime = 5 * time.Minute
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("create database pool: %w", err)
@@ -33,22 +34,26 @@ func VerifyRuntimeRole(ctx context.Context, pool *pgxpool.Pool, expected string)
 		return errors.New("database pool and expected role are required")
 	}
 	var current string
-	var superuser, bypassRLS, serviceMember, postgresMember bool
+	var superuser, bypassRLS, apiMember, serviceMember, postgresMember bool
+	var authUsage, storageUsage bool
 	err := pool.QueryRow(ctx, `
 		select r.rolname, r.rolsuper, r.rolbypassrls,
+		       pg_has_role(current_user, 'gpneuro_api', 'member'),
 		       pg_has_role(current_user, 'service_role', 'member'),
-		       pg_has_role(current_user, 'postgres', 'member')
+		       pg_has_role(current_user, 'postgres', 'member'),
+		       has_schema_privilege(current_user, 'auth', 'USAGE'),
+		       has_schema_privilege(current_user, 'storage', 'USAGE')
 		from pg_roles r
 		where r.rolname = current_user
-	`).Scan(&current, &superuser, &bypassRLS, &serviceMember, &postgresMember)
+	`).Scan(&current, &superuser, &bypassRLS, &apiMember, &serviceMember, &postgresMember, &authUsage, &storageUsage)
 	if err != nil {
 		return fmt.Errorf("inspect database role: %w", err)
 	}
 	if current != expected {
 		return fmt.Errorf("unexpected database role %q (expected %q)", current, expected)
 	}
-	if superuser || bypassRLS || serviceMember || postgresMember {
-		return errors.New("database runtime role has privileged membership or bypass capability")
+	if superuser || bypassRLS || !apiMember || serviceMember || postgresMember || authUsage || storageUsage {
+		return errors.New("database runtime role has privileged membership, bypass capability, or forbidden schema access")
 	}
 	return nil
 }
