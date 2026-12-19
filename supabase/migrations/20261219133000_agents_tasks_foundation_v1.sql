@@ -403,11 +403,20 @@ BEGIN
      OR NEW.idempotency_key IS DISTINCT FROM OLD.idempotency_key THEN
     RAISE EXCEPTION 'task identity and scope are immutable' USING ERRCODE='42501';
   END IF;
-  IF OLD.assigned_principal_id IS NOT NULL
-     AND OLD.assigned_principal_id=v_actor
-     AND NOT gneuro_private.api_can_access_project(OLD.project_id,'admin')
-     AND NEW.assigned_principal_id IS DISTINCT FROM OLD.assigned_principal_id THEN
-    RAISE EXCEPTION 'assigned agent cannot reassign its task' USING ERRCODE='42501';
+  IF NOT gneuro_private.api_can_access_project(OLD.project_id,'admin') THEN
+    IF OLD.assigned_principal_id IS DISTINCT FROM v_actor THEN
+      RAISE EXCEPTION 'only the assigned principal or project admin may update this task' USING ERRCODE='42501';
+    END IF;
+    IF NEW.assigned_principal_id IS DISTINCT FROM OLD.assigned_principal_id
+       OR NEW.title IS DISTINCT FROM OLD.title
+       OR NEW.description IS DISTINCT FROM OLD.description
+       OR NEW.priority IS DISTINCT FROM OLD.priority
+       OR NEW.input IS DISTINCT FROM OLD.input
+       OR NEW.due_at IS DISTINCT FROM OLD.due_at
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at
+       OR NEW.status NOT IN ('running','blocked','succeeded','failed','cancelled') THEN
+      RAISE EXCEPTION 'assigned principal may only update task execution state and output' USING ERRCODE='42501';
+    END IF;
   END IF;
   RETURN NEW;
 END;
@@ -537,11 +546,9 @@ CREATE POLICY tasks_runtime_insert ON tasks.tasks
 CREATE POLICY tasks_runtime_update ON tasks.tasks
   FOR UPDATE TO gpneuro_api
   USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (gneuro_private.api_can_access_project(project_id,'admin')
-      OR assigned_principal_id=gneuro_private.api_current_principal_id()))
+    AND gneuro_private.api_can_access_project(project_id,'admin'))
   WITH CHECK (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (gneuro_private.api_can_access_project(project_id,'admin')
-      OR assigned_principal_id=gneuro_private.api_current_principal_id()));
+    AND gneuro_private.api_can_access_project(project_id,'admin'));
 
 CREATE POLICY task_steps_runtime_select ON tasks.task_steps
   FOR SELECT TO gpneuro_api
@@ -556,11 +563,9 @@ CREATE POLICY task_steps_runtime_insert ON tasks.task_steps
 CREATE POLICY task_steps_runtime_update ON tasks.task_steps
   FOR UPDATE TO gpneuro_api
   USING (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (gneuro_private.api_can_access_project(project_id,'admin')
-      OR assigned_principal_id=gneuro_private.api_current_principal_id()))
+    AND gneuro_private.api_can_access_project(project_id,'admin'))
   WITH CHECK (tenant_id=gneuro_private.api_current_tenant_id()
-    AND (gneuro_private.api_can_access_project(project_id,'admin')
-      OR assigned_principal_id=gneuro_private.api_current_principal_id()));
+    AND gneuro_private.api_can_access_project(project_id,'admin'));
 
 CREATE POLICY task_leases_runtime_select ON tasks.task_leases
   FOR SELECT TO gpneuro_api
@@ -799,6 +804,9 @@ BEGIN
     OR v_task.assigned_principal_id=v_principal
   ) THEN
     RAISE EXCEPTION 'principal cannot complete this task' USING ERRCODE='42501';
+  END IF;
+  IF v_task.status <> 'running' THEN
+    RAISE EXCEPTION 'task must be running before completion' USING ERRCODE='55000';
   END IF;
 
   UPDATE tasks.task_leases
