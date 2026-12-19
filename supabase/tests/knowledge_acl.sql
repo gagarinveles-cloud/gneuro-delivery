@@ -70,7 +70,6 @@ BEGIN
  SELECT count(*) INTO v_count FROM knowledge.search_chunks('restricted phrase',v_collection,NULL,10);
  IF v_count<>0 THEN RAISE EXCEPTION 'restricted content leaked to tenant owner without explicit grant'; END IF;
 
- v_new := NULL;
  SELECT * INTO v_new FROM knowledge.ingest_document(
   v_collection,'manual','manual://kb/ru/first','Русская база знаний','ru','internal',
   '[{"content":"Новая версия документа содержит обновлённые сведения о поиске."}]'::jsonb,
