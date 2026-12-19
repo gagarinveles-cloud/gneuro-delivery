@@ -16,9 +16,9 @@ func NewIdentityResolver(pool *pgxpool.Pool) *IdentityResolver {
 	return &IdentityResolver{pool: pool}
 }
 
-// These narrow private functions are part of the target schema contract.
-// They intentionally do not query legacy public tables. Until the v1.2
-// schema migration adds them, authentication fails closed.
+// These narrow private functions are implemented by the Test-only identity
+// resolver migration. They intentionally avoid legacy public tables and never
+// expose raw credential hashes or Auth session records to the API role.
 func (r *IdentityResolver) ResolveHuman(ctx context.Context, authUserID, sessionID string) (auth.Principal, error) {
 	var p auth.Principal
 	err := r.pool.QueryRow(ctx, `
