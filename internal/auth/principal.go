@@ -4,7 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"regexp"
 )
+
+var machineTokenPattern = regexp.MustCompile(`^gpn_[A-Za-z0-9_-]{43}$`)
 
 type Principal struct {
 	ID       string   `json:"id"`
@@ -16,7 +19,7 @@ type Principal struct {
 }
 
 type Resolver interface {
-	ResolveHuman(context.Context, string) (Principal, error)
+	ResolveHuman(context.Context, string, string) (Principal, error)
 	ResolveAgent(context.Context, [32]byte) (Principal, error)
 }
 
@@ -38,7 +41,10 @@ func ResolveBearer(ctx context.Context, raw string, verifier *JWTVerifier, resol
 	if len(raw) > 8192 {
 		return Principal{}, errors.New("bearer token is too large")
 	}
-	if len(raw) > 4 && raw[:4] == "gpn_" {
+	if len(raw) >= 4 && raw[:4] == "gpn_" {
+		if !machineTokenPattern.MatchString(raw) {
+			return Principal{}, errors.New("machine credential format is invalid")
+		}
 		hash := sha256.Sum256([]byte(raw))
 		principal, err := resolver.ResolveAgent(ctx, hash)
 		if err != nil {
@@ -56,7 +62,7 @@ func ResolveBearer(ctx context.Context, raw string, verifier *JWTVerifier, resol
 	if err != nil {
 		return Principal{}, err
 	}
-	principal, err := resolver.ResolveHuman(ctx, claims.Subject)
+	principal, err := resolver.ResolveHuman(ctx, claims.Subject, claims.SessionID)
 	if err != nil {
 		return Principal{}, err
 	}
