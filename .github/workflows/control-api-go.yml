@@ -24,13 +24,11 @@ jobs:
         with:
           go-version: "1.27.5"
           cache: false
-      - name: Generate Go module checksums
+      - name: Verify dependency lockfile
         run: |
-          go mod tidy
-          echo "=== GENERATED GO.SUM ==="
-          cat go.sum
-          echo "=== GENERATED GO.MOD ==="
-          cat go.mod
+          go mod tidy -diff
+          go mod download
+          go mod verify
       - name: Test
         run: go test ./...
       - name: Vet
