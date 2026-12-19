@@ -112,7 +112,7 @@ Business CRM, knowledge document corpus, embeddings and pgvector are deferred. D
 ### audit
 - audit_events(id, tenant_id, project_id nullable, actor_principal_id nullable, actor_type, action, resource_type, resource_id, outcome, correlation_id, task_id nullable, model_call_id nullable, metadata jsonb, occurred_at); append-only, no secrets.
 
-## 5. RLS and database access
+## 6. RLS and database access
 
 - Runtime role is a dedicated backend DB login with NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOREPLICATION, NOBYPASSRLS, NOINHERIT. Password is provisioned out-of-band and never committed.
 - Runtime is not owner and not a member of service_role. No browser/tablet/LLM receives the credential.
@@ -137,7 +137,7 @@ Business CRM, knowledge document corpus, embeddings and pgvector are deferred. D
 - Node A cannot report telemetry or finish commands for Node B.
 - Requester cannot self-confirm; two-person approval is enforced for risk class requiring it.
 
-## 6. Budget and routing
+## 7. Budget and routing
 
 - Standard monthly spend cap USD 10. Separate USD 5 owner-controlled reserve; total ceiling USD 15 unless owner explicitly changes it.
 - Reserve reservation requires owner approval and distinct approver.
@@ -145,7 +145,7 @@ Business CRM, knowledge document corpus, embeddings and pgvector are deferred. D
 - Budget reservation occurs atomically before provider call. If no reservation, no call.
 - Initial routing deterministic; record provider/model/profile/prompt version, principal, task, input/output tokens, estimated/actual cost, latency and outcome.
 
-## 7. Current Test/Production baseline
+## 8. Current Test/Production baseline
 
 - Both PostgreSQL 17.12.0.002, eu-west-1, active healthy.
 - Test public base tables: 16; Production: 16. Test-only gpneuro_oidc_probe and Production-only project_journal.
@@ -162,7 +162,7 @@ Business CRM, knowledge document corpus, embeddings and pgvector are deferred. D
 - Test gneuro_private schema USAGE is granted to authenticated for two RLS helpers only; no anon execute. Keep helpers narrow.
 - Supabase-managed supabase_admin default ACLs in public are broad. Application migrations must be owned/run by hardened postgres role with its explicit restrictive default privileges; do not create application objects as supabase_admin.
 
-## 8. Legacy preservation snapshot
+## 9. Legacy preservation snapshot
 
 Test:
 - user_roles 3; agent_messages 6; audit_log 9; command_catalog 5.
@@ -175,7 +175,7 @@ Production:
 Checksums and exact repeatable query are saved in Supabase Test notebook:
 https://supabase.com/dashboard/project/qwommrrrgtxfkduzhwde/explorer/notebook/659dcabd-e5ca-4a94-afbd-5fd0e348b614
 
-## 9. Migration gates
+## 10. Migration gates
 
 1. Finalize executable SQL and dependency order.
 2. Validate SQL on disposable PostgreSQL 17 or isolated Supabase branch. Supabase branch can incur cost; obtain cost confirmation first.
@@ -188,13 +188,13 @@ https://supabase.com/dashboard/project/qwommrrrgtxfkduzhwde/explorer/notebook/65
 9. Live browser + Android WebView acceptance must be performed with a Test-only bundle. Current tablet bundle was previously verified as Production-targeted; do not use it.
 10. Keep Production read-only until separate approved migration and rollback plan.
 
-## 10. Explicitly deferred
+## 11. Explicitly deferred
 
 - pgvector, embeddings and RAG until benchmark and ACL design.
 - CRM/business tables until core platform is stable.
 - Teams and external customer tenants until a second tenant exists.
 - Start/stop/restart/deploy command execution until independent approval, cancellation, timeout, fencing, signed update and tablet acceptance pass.
 
-## 11. Safety
+## 12. Safety
 
 This PR is documentation only. No schema, auth, credentials, policies, Edge Functions, APKs or Production data are changed. Do not merge automatically.
