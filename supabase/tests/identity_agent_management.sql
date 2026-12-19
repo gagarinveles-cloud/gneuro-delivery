@@ -59,6 +59,7 @@ BEGIN
   END;
   PERFORM identity.grant_role(current_setting('test.owner_id')::uuid,'owner',NULL,NULL);
   PERFORM set_config('app.principal_id',current_setting('test.owner_id'),true);
+  PERFORM identity.revoke_role(current_setting('test.owner_two_binding')::uuid);
 END
 $role_management$;
 
