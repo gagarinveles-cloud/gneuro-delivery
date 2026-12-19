@@ -252,6 +252,12 @@ AS $fn$
     WHEN p_project_id IS NULL OR p_min_role NOT IN ('viewer','admin','owner') THEN false
     ELSE EXISTS (
       SELECT 1
+      FROM core.projects pr
+      WHERE pr.id = p_project_id
+        AND pr.tenant_id = gneuro_private.api_current_tenant_id()
+    )
+    AND EXISTS (
+      SELECT 1
       FROM identity.role_bindings rb
       WHERE rb.tenant_id = gneuro_private.api_current_tenant_id()
         AND rb.principal_id = gneuro_private.api_current_principal_id()
