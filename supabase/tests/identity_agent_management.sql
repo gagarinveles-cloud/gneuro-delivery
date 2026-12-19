@@ -32,9 +32,6 @@ SELECT set_config('app.scopes','[]',true);
 DO $human_resolution$
 DECLARE v_principal uuid; v_rows integer; v_session record;
 BEGIN
-  SELECT count(*) INTO v_rows
-  FROM identity.resolve_human_principal(current_setting('test.auth_user_id')::uuid);
-  IF v_rows=0 THEN RAISE EXCEPTION 'human Auth principal resolver returned no mapping'; END IF;
   SELECT * INTO v_session FROM gneuro_private.resolve_human_principal(
     current_setting('test.auth_user_id')::uuid,current_setting('test.session_id')::uuid
   );
@@ -264,6 +261,9 @@ BEGIN
   IF NOT has_function_privilege('gpneuro_api_login','gneuro_private.resolve_agent_credential(bytea)','EXECUTE')
      OR NOT has_function_privilege('gpneuro_api_login','gneuro_private.resolve_human_principal(uuid,uuid)','EXECUTE') THEN
     RAISE EXCEPTION 'Go API identity resolver execute grants missing';
+  END IF;
+  IF has_function_privilege('gpneuro_api_login','identity.resolve_human_principal(uuid)','EXECUTE') THEN
+    RAISE EXCEPTION 'sessionless human resolver must not be executable by API role';
   END IF;
 END
 $go_agent_resolver$;
