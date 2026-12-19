@@ -15,10 +15,12 @@ SELECT set_config('test.tenant_id',(SELECT id::text FROM core.tenants WHERE tena
 SELECT set_config('test.owner_id',(SELECT principal_id::text FROM identity.role_bindings WHERE role_key='owner' AND revoked_at IS NULL LIMIT 1),true);
 SELECT set_config('test.role_target_id',(SELECT id::text FROM identity.principals WHERE principal_key='human:identity-role-target'),true);
 SELECT set_config('test.owner_two_id',(SELECT id::text FROM identity.principals WHERE principal_key='human:identity-owner-two'),true);
-SELECT set_config('test.auth_user_id',(SELECT auth_user_id::text FROM identity.user_accounts ORDER BY email LIMIT 1),true);
+SELECT set_config('test.auth_user_id',(SELECT ua.auth_user_id::text
+  FROM identity.user_accounts ua JOIN auth.sessions s ON s.user_id=ua.auth_user_id
+  WHERE s.not_after IS NULL OR s.not_after>now()
+  ORDER BY s.created_at DESC LIMIT 1),true);
 SELECT set_config('test.session_id',(SELECT s.id::text FROM auth.sessions s
-  JOIN identity.user_accounts ua ON ua.auth_user_id=s.user_id
-  WHERE s.user_id=(SELECT auth_user_id FROM identity.user_accounts ORDER BY email LIMIT 1)
+  WHERE s.user_id=current_setting('test.auth_user_id')::uuid
     AND (s.not_after IS NULL OR s.not_after>now())
   ORDER BY s.created_at DESC LIMIT 1),true);
 
