@@ -13,8 +13,24 @@ BEGIN
 END
 $roles$;
 
-ALTER ROLE gpneuro_api NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
-ALTER ROLE gpneuro_api_login NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT NOREPLICATION NOBYPASSRLS;
+DO $role_check$
+DECLARE api_role record;
+DECLARE login_role record;
+BEGIN
+  SELECT rolcanlogin,rolsuper,rolcreatedb,rolcreaterole,rolinherit,rolreplication,rolbypassrls
+    INTO api_role FROM pg_roles WHERE rolname='gpneuro_api';
+  SELECT rolcanlogin,rolsuper,rolcreatedb,rolcreaterole,rolinherit,rolreplication,rolbypassrls
+    INTO login_role FROM pg_roles WHERE rolname='gpneuro_api_login';
+  IF api_role.rolcanlogin OR api_role.rolsuper OR api_role.rolcreatedb OR api_role.rolcreaterole
+     OR api_role.rolinherit OR api_role.rolreplication OR api_role.rolbypassrls THEN
+    RAISE EXCEPTION 'gpneuro_api role exists with unsafe attributes';
+  END IF;
+  IF login_role.rolcanlogin OR login_role.rolsuper OR login_role.rolcreatedb OR login_role.rolcreaterole
+     OR NOT login_role.rolinherit OR login_role.rolreplication OR login_role.rolbypassrls THEN
+    RAISE EXCEPTION 'gpneuro_api_login role exists with unsafe attributes';
+  END IF;
+END
+$role_check$;
 GRANT gpneuro_api TO gpneuro_api_login;
 
 CREATE SCHEMA core AUTHORIZATION postgres;
