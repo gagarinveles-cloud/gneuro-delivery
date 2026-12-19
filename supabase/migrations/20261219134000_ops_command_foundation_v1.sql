@@ -570,6 +570,7 @@ DECLARE
   v_role_ok boolean;
   v_confirmation boolean;
   v_project uuid;
+  v_allowlist_id uuid;
 BEGIN
   v_tenant := gneuro_private.api_current_tenant_id();
   v_actor := gneuro_private.api_current_principal_id();
@@ -579,7 +580,8 @@ BEGIN
     RAISE EXCEPTION 'invalid command request or idempotency key' USING ERRCODE='22023';
   END IF;
   SELECT n.* INTO v_node FROM ops.nodes n
-  WHERE n.tenant_id=v_tenant AND n.id=p_node_id AND n.enabled AND n.status<>'retired';
+  WHERE n.tenant_id=v_tenant AND n.id=p_node_id AND n.enabled AND n.status<>'retired'
+  FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'enabled node not found' USING ERRCODE='P0002'; END IF;
 
   v_project := p_project_id;
@@ -608,7 +610,8 @@ BEGIN
   END IF;
 
   SELECT c.* INTO v_catalog FROM ops.command_catalog c
-  WHERE c.tenant_id=v_tenant AND c.command_key=p_command_key AND c.enabled;
+  WHERE c.tenant_id=v_tenant AND c.command_key=p_command_key AND c.enabled
+  FOR SHARE;
   IF NOT FOUND THEN RAISE EXCEPTION 'command is not enabled in catalog' USING ERRCODE='22023'; END IF;
   v_role_ok := CASE v_catalog.min_role
     WHEN 'owner' THEN gneuro_private.api_has_tenant_role('owner')
@@ -622,11 +625,11 @@ BEGIN
     RAISE EXCEPTION 'command arguments do not match catalog schema' USING ERRCODE='22023';
   END IF;
   IF p_command_key='logs_tail' THEN
-    IF NOT EXISTS (
-      SELECT 1 FROM ops.node_service_allowlist a
-      WHERE a.tenant_id=v_tenant AND a.node_id=p_node_id
-        AND a.service_key=p_args->>'service_key' AND a.enabled
-    ) THEN RAISE EXCEPTION 'service is not allowlisted for this node' USING ERRCODE='42501'; END IF;
+    SELECT a.id INTO v_allowlist_id FROM ops.node_service_allowlist a
+    WHERE a.tenant_id=v_tenant AND a.node_id=p_node_id
+      AND a.service_key=p_args->>'service_key' AND a.enabled
+    FOR SHARE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'service is not allowlisted for this node' USING ERRCODE='42501'; END IF;
   END IF;
 
   v_fingerprint := encode(extensions.digest(convert_to(jsonb_build_object(
@@ -1095,7 +1098,8 @@ BEGIN
   END IF;
   SELECT n.* INTO v_node FROM ops.nodes n
   WHERE n.tenant_id=gneuro_private.api_current_tenant_id()
-    AND n.principal_id=gneuro_private.api_current_principal_id() AND n.enabled;
+    AND n.principal_id=gneuro_private.api_current_principal_id() AND n.enabled
+  FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'enabled node principal required' USING ERRCODE='42501'; END IF;
   INSERT INTO ops.node_outbox_receipts (
     tenant_id,node_id,node_principal_id,receipt_key,event_type,payload_sha256
@@ -1129,7 +1133,8 @@ BEGIN
   END IF;
   SELECT n.* INTO v_node FROM ops.nodes n
   WHERE n.tenant_id=gneuro_private.api_current_tenant_id()
-    AND n.principal_id=gneuro_private.api_current_principal_id() AND n.enabled;
+    AND n.principal_id=gneuro_private.api_current_principal_id() AND n.enabled
+  FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'enabled node principal required' USING ERRCODE='42501'; END IF;
   INSERT INTO ops.node_sync_cursors (tenant_id,node_id,stream_key,last_sequence)
   VALUES (v_node.tenant_id,v_node.id,p_stream_key,p_sequence)
