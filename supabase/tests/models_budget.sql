@@ -123,20 +123,6 @@ BEGIN
     RAISE EXCEPTION 'model call ledger row missing or duplicated';
   END IF;
 
-  v_overrun_reservation := models.reserve_budget(
-    NULL,NULL,current_setting('test.profile_id')::uuid,0.100000,'model-call-overrun',300
-  );
-  PERFORM models.record_model_call(
-    v_overrun_reservation,1000,1000,0.500000,500,'succeeded',gen_random_uuid()
-  );
-
-  BEGIN
-    PERFORM models.reserve_budget(
-      NULL,NULL,current_setting('test.profile_id')::uuid,0.100000,'model-call-after-overrun',300
-    );
-    RAISE EXCEPTION 'budget reservation after overrun unexpectedly succeeded';
-  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
-  END;
 END
 $model_calls$;
 
@@ -167,6 +153,25 @@ BEGIN
   ) THEN RAISE EXCEPTION 'expired reservation ledger entry missing'; END IF;
 END
 $expiry_test$;
+
+DO $overrun_test$
+DECLARE v_overrun_reservation uuid;
+BEGIN
+  v_overrun_reservation := models.reserve_budget(
+    NULL,NULL,current_setting('test.profile_id')::uuid,0.100000,'model-call-overrun',300
+  );
+  PERFORM models.record_model_call(
+    v_overrun_reservation,1000,1000,0.500000,500,'succeeded',gen_random_uuid()
+  );
+  BEGIN
+    PERFORM models.reserve_budget(
+      NULL,NULL,current_setting('test.profile_id')::uuid,0.100000,'model-call-after-overrun',300
+    );
+    RAISE EXCEPTION 'budget reservation after overrun unexpectedly succeeded';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+  END;
+END
+$overrun_test$;
 
 DO $rls_test$
 BEGIN
