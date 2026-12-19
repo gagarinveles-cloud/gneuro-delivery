@@ -207,9 +207,14 @@ BEGIN
       WHEN 'tenant' THEN v_scope_allowed := gneuro_private.api_has_tenant_role('viewer');
       WHEN 'project' THEN v_scope_allowed := gneuro_private.api_can_access_project(v_item.project_id,'viewer');
       WHEN 'principal' THEN v_scope_allowed := v_item.owner_principal_id=gneuro_private.api_current_principal_id();
-      WHEN 'system' THEN v_scope_allowed := false;
+      WHEN 'system' THEN v_scope_allowed := v_item.created_by_principal_id=gneuro_private.api_current_principal_id();
     END CASE;
-    IF v_item.sensitivity IN ('confidential','restricted') THEN v_scope_allowed := false; END IF;
+    IF v_item.sensitivity IN ('confidential','restricted') THEN
+      v_scope_allowed := (
+        v_item.created_by_principal_id=gneuro_private.api_current_principal_id()
+        OR (v_item.scope_type='principal' AND v_item.owner_principal_id=gneuro_private.api_current_principal_id())
+      );
+    END IF;
   ELSIF p_permission='update' THEN
     CASE v_item.scope_type
       WHEN 'tenant' THEN v_scope_allowed := gneuro_private.api_has_tenant_role('admin');
