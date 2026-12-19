@@ -116,7 +116,7 @@ END
 $approve$;
 
 SELECT set_config('app.principal_id',current_setting('test.node_principal_id'),true);
-SELECT set_config('app.scopes','["ops:command:read"]',true);
+SELECT set_config('app.scopes','["ops:command:read","ops:command:execute","ops:node:telemetry","ops:node:outbox"]',true);
 
 DO $node_execution$
 DECLARE
