@@ -197,7 +197,8 @@ AS $fn$
 BEGIN
   PERFORM gneuro_private.append_audit_source_event(
     NEW.tenant_id,NEW.project_id,NULL,NEW.actor_principal_id,
-    NEW.event_type,'memory_item',coalesce(NEW.memory_item_id,NEW.id),'recorded',NULL,NULL,
+    NEW.event_type,CASE WHEN NEW.memory_item_id IS NULL THEN 'memory_event' ELSE 'memory_item' END,
+    coalesce(NEW.memory_item_id,NEW.id),'recorded',NULL,NULL,
     'memory','memory_events',NEW.id,
     jsonb_build_object('scope_type',NEW.scope_type,'source_type',NEW.source_type,'source_id',NEW.source_id),
     NEW.occurred_at
