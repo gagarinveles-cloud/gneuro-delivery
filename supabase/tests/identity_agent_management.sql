@@ -118,7 +118,7 @@ BEGIN
     INTO v_credential,v_token,v_prefix,v_expiry
   FROM identity.issue_credential(
     v_agent,'agent_bearer',
-    ARRAY['models:call','tasks:read','tasks:write','memory:read','memory:write','audit:write','ops:command:submit'],
+    ARRAY['models:call','tasks:read','tasks:write','memory:read','memory:write','audit:write','ops:command:submit','knowledge:read','knowledge:write'],
     3600
   );
   v_agent_token := v_token;
