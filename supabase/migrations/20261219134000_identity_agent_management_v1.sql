@@ -245,9 +245,10 @@ BEGIN
   IF p_auth_user_id IS NULL OR (p_display_name IS NOT NULL AND length(p_display_name)>128) THEN
     RAISE EXCEPTION 'invalid Auth account mapping' USING ERRCODE='22023';
   END IF;
-  SELECT u.email INTO v_email FROM auth.users u WHERE u.id=p_auth_user_id;
-  IF NOT FOUND OR v_email IS NULL OR length(v_email)>320 THEN
-    RAISE EXCEPTION 'Auth user with verified email not found' USING ERRCODE='P0002';
+  SELECT u.email,u.email_confirmed_at INTO v_email,v_email_confirmed
+  FROM auth.users u WHERE u.id=p_auth_user_id;
+  IF NOT FOUND OR v_email IS NULL OR length(v_email)>320 OR v_email_confirmed IS NULL THEN
+    RAISE EXCEPTION 'Auth user with confirmed email not found' USING ERRCODE='P0002';
   END IF;
   SELECT ua.principal_id INTO v_existing FROM identity.user_accounts ua
   WHERE ua.auth_user_id=p_auth_user_id;
@@ -389,7 +390,7 @@ VOLATILE
 SECURITY DEFINER
 SET search_path = ''
 AS $fn$
-DECLARE v_id uuid;
+DECLARE v_id uuid; v_existing_expiry timestamptz;
 BEGIN
   IF NOT gneuro_private.api_has_tenant_role('owner') THEN
     RAISE EXCEPTION 'only tenant owner may grant capabilities' USING ERRCODE='42501';
@@ -407,13 +408,14 @@ BEGIN
   IF p_project_id IS NOT NULL AND NOT gneuro_private.api_can_access_project(p_project_id,'admin') THEN
     RAISE EXCEPTION 'project not accessible' USING ERRCODE='42501';
   END IF;
-  SELECT cg.id INTO v_id FROM identity.capability_grants cg
+  SELECT cg.id,cg.expires_at INTO v_id,v_existing_expiry FROM identity.capability_grants cg
   WHERE cg.tenant_id=gneuro_private.api_current_tenant_id()
     AND cg.principal_id=p_principal_id AND cg.project_id IS NOT DISTINCT FROM p_project_id
     AND cg.capability_key=p_capability_key AND cg.effect=p_effect AND cg.revoked_at IS NULL
   FOR UPDATE;
   IF FOUND THEN
-    RETURN v_id;
+    IF v_existing_expiry IS NULL OR v_existing_expiry>clock_timestamp() THEN RETURN v_id; END IF;
+    UPDATE identity.capability_grants SET revoked_at=clock_timestamp() WHERE id=v_id;
   END IF;
   INSERT INTO identity.capability_grants (
     tenant_id,principal_id,project_id,capability_key,effect,conditions,
