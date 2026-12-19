@@ -27,6 +27,11 @@ func New(logger *slog.Logger, pool *pgxpool.Pool, verifier *auth.JWTVerifier, re
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /readyz", s.ready)
 	mux.Handle("GET /v1/me", s.auth.Require(http.HandlerFunc(s.me)))
+	mux.Handle("GET /v1/knowledge/search", s.auth.Require(http.HandlerFunc(s.knowledgeSearch)))
+	mux.Handle("POST /v1/knowledge/collections", s.auth.Require(http.HandlerFunc(s.knowledgeCreateCollection)))
+	mux.Handle("POST /v1/knowledge/documents", s.auth.Require(http.HandlerFunc(s.knowledgeIngestDocument)))
+	mux.Handle("POST /v1/knowledge/documents/{id}/grants", s.auth.Require(http.HandlerFunc(s.knowledgeGrantDocument)))
+	mux.Handle("DELETE /v1/knowledge/grants/{id}", s.auth.Require(http.HandlerFunc(s.knowledgeRevokeGrant)))
 	return s.recover(s.requestID(mux))
 }
 
