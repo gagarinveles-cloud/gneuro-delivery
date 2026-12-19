@@ -196,15 +196,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM identity.resolve_agent_credential(v_agent_token)) THEN
     RAISE EXCEPTION 'revoked agent credential unexpectedly resolved';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM identity.credentials WHERE principal_id=v_agent
-      AND octet_length(token_hash)=32 AND revoked_at IS NOT NULL) THEN
-    RAISE EXCEPTION 'agent credential hash/revocation record missing';
-  END IF;
-  IF EXISTS (SELECT 1 FROM information_schema.columns
-      WHERE table_schema='identity' AND table_name='credentials'
-        AND column_name IN ('token','raw_token')) THEN
-    RAISE EXCEPTION 'raw credential token column must never be stored';
-  END IF;
+
 END
 $machine_and_persona$;
 
@@ -230,6 +222,20 @@ $audit_and_privileges$;
 
 RESET ROLE;
 REVOKE gpneuro_api_login FROM postgres;
+
+DO $credential_storage$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM identity.credentials WHERE principal_id=current_setting('test.agent_id')::uuid
+      AND octet_length(token_hash)=32 AND revoked_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'agent credential hash/revocation record missing';
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_schema='identity' AND table_name='credentials'
+        AND column_name IN ('token','raw_token')) THEN
+    RAISE EXCEPTION 'raw credential token column must never be stored';
+  END IF;
+END
+$credential_storage$;
 
 DO $persona_immutable$
 BEGIN
