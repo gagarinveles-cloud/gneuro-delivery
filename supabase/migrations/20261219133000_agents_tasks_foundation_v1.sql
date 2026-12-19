@@ -338,9 +338,10 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $fn$
-DECLARE v_actor uuid;
-DECLARE v_project uuid;
-DECLARE v_next bigint;
+DECLARE
+  v_actor uuid;
+  v_project uuid;
+  v_next bigint;
 BEGIN
   v_actor := gneuro_private.api_current_principal_id();
   IF v_actor IS NULL THEN RAISE EXCEPTION 'missing principal context' USING ERRCODE='28000'; END IF;
@@ -719,7 +720,7 @@ BEGIN
            lease_expires_at=v_expires,
            acquired_at=clock_timestamp()
      WHERE task_id=p_task_id
-     RETURNING tasks.task_leases.fencing_token,tasks.task_leases.lease_expires_at
+     RETURNING fencing_token,lease_expires_at
        INTO v_token,v_expires;
   ELSE
     v_expires := clock_timestamp() + make_interval(secs => p_lease_seconds);
