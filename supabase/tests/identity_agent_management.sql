@@ -236,9 +236,6 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM audit.audit_events WHERE action='test.agent.audit' AND actor_type='agent') THEN
     RAISE EXCEPTION 'audit.record_event did not derive agent actor_type';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM audit.audit_events WHERE action='test.agent.source_audit' AND actor_type='agent') THEN
-    RAISE EXCEPTION 'source audit helper did not derive agent actor_type';
-  END IF;
   IF NOT EXISTS (SELECT 1 FROM audit.audit_events WHERE action='credential.issued') THEN
     RAISE EXCEPTION 'credential issuance was not audited';
   END IF;
@@ -256,12 +253,12 @@ $audit_and_privileges$;
 
 RESET ROLE;
 SELECT set_config('app.tenant_id',current_setting('test.tenant_id'),true);
-SELECT set_config('app.principal_id',current_setting('test.agent_id'),true);
+SELECT set_config('app.principal_id',current_setting('test.resolver_agent_id'),true);
 DO $source_audit$
 BEGIN
   PERFORM gneuro_private.append_audit_source_event(
-    current_setting('test.tenant_id')::uuid,NULL,NULL,current_setting('test.agent_id')::uuid,
-    'test.agent.source_audit','agent_test',current_setting('test.agent_id')::uuid,'recorded',gen_random_uuid(),NULL,
+    current_setting('test.tenant_id')::uuid,NULL,NULL,current_setting('test.resolver_agent_id')::uuid,
+    'test.agent.source_audit','agent_test',current_setting('test.resolver_agent_id')::uuid,'recorded',gen_random_uuid(),NULL,
     'knowledge','ingestion_jobs',gen_random_uuid(),'{"source":"identity_test"}'::jsonb,clock_timestamp()
   );
 END
@@ -274,6 +271,9 @@ SELECT set_config('test.resolver_token_hash',encode(
 DO $go_agent_resolver$
 DECLARE v_principal record;
 BEGIN
+  IF NOT EXISTS (SELECT 1 FROM audit.audit_events WHERE action='test.agent.source_audit' AND actor_type='agent') THEN
+    RAISE EXCEPTION 'source audit helper did not derive agent actor_type';
+  END IF;
   SELECT * INTO v_principal FROM gneuro_private.resolve_agent_credential(
     decode(current_setting('test.resolver_token_hash'),'hex')
   );
