@@ -664,6 +664,9 @@ BEGIN
   FROM memory.memory_item_versions v
   WHERE v.id=p_memory_version_id AND v.memory_item_id=p_memory_item_id AND v.tenant_id=v_item.tenant_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'memory version not found' USING ERRCODE='P0002'; END IF;
+  IF p_memory_version_id IS DISTINCT FROM v_item.current_version_id THEN
+    RAISE EXCEPTION 'only the current memory version can be reviewed' USING ERRCODE='55000';
+  END IF;
   IF v_creator=gneuro_private.api_current_principal_id() THEN
     RAISE EXCEPTION 'memory author cannot review their own version' USING ERRCODE='42501';
   END IF;
