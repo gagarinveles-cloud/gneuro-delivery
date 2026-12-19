@@ -56,7 +56,7 @@ CREATE TABLE memory.memory_item_versions (
   version integer NOT NULL CHECK (version > 0),
   content text NOT NULL CHECK (length(content) <= 1048576),
   content_format text NOT NULL CHECK (content_format IN ('plain_text','markdown','json')),
-  source_refs jsonb NOT NULL DEFAULT '[]',
+  source_refs jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(source_refs)='array' AND jsonb_array_length(source_refs)<=100),
   content_sha256 text NOT NULL,
   created_by_principal_id uuid NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -167,7 +167,7 @@ CREATE TABLE memory.context_snapshots (
   principal_id uuid NOT NULL,
   task_id uuid,
   snapshot jsonb NOT NULL,
-  memory_version_refs jsonb NOT NULL DEFAULT '[]',
+  memory_version_refs jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(memory_version_refs)='array' AND jsonb_array_length(memory_version_refs)<=1000),
   policy_version text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id,id),
@@ -406,9 +406,11 @@ BEGIN
      OR p_content IS NULL OR length(p_content)>1048576
      OR p_confidence IS NULL OR p_confidence NOT BETWEEN 0 AND 1
      OR p_sensitivity NOT IN ('public','internal','confidential','restricted')
-     OR p_content_format NOT IN ('plain_text','markdown','json') THEN
+     OR p_content_format NOT IN ('plain_text','markdown','json')
+     OR (p_source_refs IS NOT NULL AND (jsonb_typeof(p_source_refs)<>'array' OR jsonb_array_length(p_source_refs)>100)) THEN
     RAISE EXCEPTION 'invalid memory item payload' USING ERRCODE='22023';
   END IF;
+  IF p_content_format='json' THEN PERFORM p_content::jsonb; END IF;
   CASE p_scope_type
     WHEN 'tenant' THEN
       v_allowed := p_project_id IS NULL AND p_owner_principal_id IS NULL
@@ -440,7 +442,7 @@ BEGIN
     tenant_id,memory_item_id,version,content,content_format,source_refs,content_sha256,created_by_principal_id
   ) VALUES (
     v_tenant,v_item,1,p_content,p_content_format,coalesce(p_source_refs,'[]'),
-    encode(digest(convert_to(p_content,'UTF8'),'sha256'),'hex'),v_actor
+    encode(public.digest(convert_to(p_content,'UTF8'),'sha256'),'hex'),v_actor
   ) RETURNING id INTO v_version;
 
   UPDATE memory.memory_items SET current_version_id=v_version,updated_at=clock_timestamp()
@@ -477,9 +479,11 @@ DECLARE
 BEGIN
   IF p_content IS NULL OR length(p_content)>1048576
      OR p_content_format NOT IN ('plain_text','markdown','json')
-     OR p_confidence IS NULL OR p_confidence NOT BETWEEN 0 AND 1 THEN
+     OR p_confidence IS NULL OR p_confidence NOT BETWEEN 0 AND 1
+     OR (p_source_refs IS NOT NULL AND (jsonb_typeof(p_source_refs)<>'array' OR jsonb_array_length(p_source_refs)>100)) THEN
     RAISE EXCEPTION 'invalid memory version payload' USING ERRCODE='22023';
   END IF;
+  IF p_content_format='json' THEN PERFORM p_content::jsonb; END IF;
   IF NOT gneuro_private.api_can_access_memory_item(p_memory_item_id,'update') THEN
     RAISE EXCEPTION 'memory item update access denied' USING ERRCODE='42501';
   END IF;
@@ -498,7 +502,7 @@ BEGIN
     tenant_id,memory_item_id,version,content,content_format,source_refs,content_sha256,created_by_principal_id
   ) VALUES (
     v_item.tenant_id,v_item.id,v_version_number,p_content,p_content_format,coalesce(p_source_refs,'[]'),
-    encode(digest(convert_to(p_content,'UTF8'),'sha256'),'hex'),
+    encode(public.digest(convert_to(p_content,'UTF8'),'sha256'),'hex'),
     gneuro_private.api_current_principal_id()
   ) RETURNING id INTO v_version_id;
   UPDATE memory.memory_items
@@ -509,7 +513,7 @@ BEGIN
   ) VALUES (
     v_item.tenant_id,v_item.id,v_item.scope_type,v_item.project_id,v_item.owner_principal_id,
     gneuro_private.api_current_principal_id(),'memory_version_added',
-    jsonb_build_object('version',v_version_number,'content_sha256',encode(digest(convert_to(p_content,'UTF8'),'sha256'),'hex'))
+    jsonb_build_object('version',v_version_number,'content_sha256',encode(public.digest(convert_to(p_content,'UTF8'),'sha256'),'hex'))
   );
   RETURN v_version_id;
 END;
@@ -690,11 +694,37 @@ VOLATILE
 SECURITY DEFINER
 SET search_path = ''
 AS $fn$
-DECLARE v_id uuid;
+DECLARE
+  v_id uuid;
+  v_ref jsonb;
+  v_item_id uuid;
+  v_version_id uuid;
 BEGIN
-  IF p_snapshot IS NULL OR p_policy_version IS NULL OR length(p_policy_version)=0 THEN
-    RAISE EXCEPTION 'snapshot and policy version are required' USING ERRCODE='22023';
+  IF p_snapshot IS NULL OR p_policy_version IS NULL OR length(p_policy_version)=0
+     OR octet_length(p_snapshot::text)>2000000
+     OR (p_memory_version_refs IS NOT NULL
+       AND (jsonb_typeof(p_memory_version_refs)<>'array' OR jsonb_array_length(p_memory_version_refs)>1000)) THEN
+    RAISE EXCEPTION 'snapshot or memory references are invalid/too large' USING ERRCODE='22023';
   END IF;
+  FOR v_ref IN
+    SELECT value FROM jsonb_array_elements(coalesce(p_memory_version_refs,'[]'::jsonb)) AS refs(value)
+  LOOP
+    IF jsonb_typeof(v_ref)<>'object'
+       OR v_ref->>'memory_item_id' IS NULL
+       OR v_ref->>'memory_version_id' IS NULL THEN
+      RAISE EXCEPTION 'memory version reference must contain memory_item_id and memory_version_id' USING ERRCODE='22023';
+    END IF;
+    v_item_id := (v_ref->>'memory_item_id')::uuid;
+    v_version_id := (v_ref->>'memory_version_id')::uuid;
+    IF NOT gneuro_private.api_can_access_memory_item(v_item_id,'read')
+       OR NOT EXISTS (
+         SELECT 1 FROM memory.memory_item_versions v
+         WHERE v.tenant_id=gneuro_private.api_current_tenant_id()
+           AND v.memory_item_id=v_item_id AND v.id=v_version_id
+       ) THEN
+      RAISE EXCEPTION 'snapshot references inaccessible or nonexistent memory version' USING ERRCODE='42501';
+    END IF;
+  END LOOP;
   IF p_project_id IS NOT NULL AND NOT gneuro_private.api_can_access_project(p_project_id,'viewer') THEN
     RAISE EXCEPTION 'project is not accessible' USING ERRCODE='42501';
   END IF;
