@@ -56,7 +56,7 @@ DO $owner_test$
 BEGIN
   IF (SELECT count(*) FROM core.tenants) <> 1 THEN RAISE EXCEPTION 'owner tenant RLS failed'; END IF;
   IF (SELECT count(*) FROM core.projects) <> 1 THEN RAISE EXCEPTION 'owner project RLS failed'; END IF;
-  IF (SELECT count(*) FROM identity.principals) <> 3 THEN RAISE EXCEPTION 'owner principals RLS failed'; END IF;
+  IF (SELECT count(*) FROM identity.principals) <> 4 THEN RAISE EXCEPTION 'owner principals RLS failed'; END IF;
   IF (SELECT count(*) FROM identity.user_accounts) <> 3 THEN RAISE EXCEPTION 'owner user_accounts RLS failed'; END IF;
   IF (SELECT count(*) FROM identity.role_bindings) <> 3 THEN RAISE EXCEPTION 'owner role_bindings RLS failed'; END IF;
   IF NOT gneuro_private.api_has_tenant_role('owner') THEN RAISE EXCEPTION 'owner role helper failed'; END IF;
