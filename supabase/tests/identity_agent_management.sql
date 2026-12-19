@@ -92,16 +92,7 @@ BEGIN
   PERFORM agents.approve_persona_version(v_draft);
   v_approved := v_draft;
 
-  BEGIN
-    UPDATE agents.persona_versions SET config='{"tampered":true}'::jsonb WHERE id=v_approved;
-    RAISE EXCEPTION 'approved Persona version content unexpectedly mutable';
-  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
-  END;
-  BEGIN
-    DELETE FROM agents.persona_versions WHERE id=v_approved;
-    RAISE EXCEPTION 'Persona version unexpectedly deletable';
-  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
-  END;
+  PERFORM set_config('test.approved_persona_version_id',v_approved::text,true);
 
   v_agent_instance := agents.create_agent_instance(v_agent,v_approved,'local',NULL);
   SELECT credential_id,token,token_prefix,expires_at
@@ -239,5 +230,23 @@ $audit_and_privileges$;
 
 RESET ROLE;
 REVOKE gpneuro_api_login FROM postgres;
+
+DO $persona_immutable$
+BEGIN
+  BEGIN
+    UPDATE agents.persona_versions
+    SET config='{"tampered":true}'::jsonb
+    WHERE id=current_setting('test.approved_persona_version_id')::uuid;
+    RAISE EXCEPTION 'approved Persona version content unexpectedly mutable';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM agents.persona_versions
+    WHERE id=current_setting('test.approved_persona_version_id')::uuid;
+    RAISE EXCEPTION 'Persona version unexpectedly deletable';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+  END;
+END
+$persona_immutable$;
 
 ROLLBACK;
