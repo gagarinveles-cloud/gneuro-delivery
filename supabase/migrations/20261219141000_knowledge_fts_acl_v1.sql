@@ -111,7 +111,7 @@ CREATE TABLE knowledge.ingestion_jobs (
  collection_id uuid NOT NULL, source_id uuid, document_id uuid, source_version_id uuid, document_version_id uuid,
  requested_by_principal_id uuid NOT NULL, idempotency_key text NOT NULL CHECK(idempotency_key~'^[A-Za-z0-9._:-]{1,128}$'),
  status text NOT NULL CHECK(status IN ('running','succeeded','failed')),
- chunk_count integer NOT NULL DEFAULT 0 CHECK(chunk_count>=0), content_hash text,
+ chunk_count integer NOT NULL DEFAULT 0 CHECK(chunk_count>=0), content_hash text CHECK(content_hash IS NULL OR content_hash~'^[0-9a-f]{64}$'),
  metadata jsonb NOT NULL DEFAULT '{}'::jsonb CHECK(jsonb_typeof(metadata)='object' AND octet_length(metadata::text)<=16384),
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(), updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  UNIQUE(tenant_id,id), UNIQUE(tenant_id,idempotency_key),
@@ -265,7 +265,7 @@ DECLARE tenant uuid; actor uuid; new_id uuid;
 BEGIN
  tenant:=gneuro_private.api_current_tenant_id(); actor:=gneuro_private.api_current_principal_id();
  IF tenant IS NULL OR actor IS NULL THEN RAISE EXCEPTION 'missing principal context' USING ERRCODE='28000'; END IF;
- IF p_collection_key IS NULL OR p_collection_key !~ '^[a-z0-9][a-z0-9._-]{0,95}$'
+ IF p_collection_key IS NULL OR p_visibility IS NULL OR p_default_sensitivity IS NULL OR p_collection_key !~ '^[a-z0-9][a-z0-9._-]{0,95}$'
   OR p_name IS NULL OR length(p_name) NOT BETWEEN 1 AND 200
   OR p_visibility NOT IN ('tenant','project','private')
   OR p_default_sensitivity NOT IN ('internal','confidential','restricted')
@@ -303,7 +303,7 @@ BEGIN
   RAISE EXCEPTION 'document grant requires tenant/project admin' USING ERRCODE='42501';
  END IF;
  IF NOT EXISTS(SELECT 1 FROM identity.principals p WHERE p.tenant_id=d.tenant_id AND p.id=p_principal_id AND p.status='active')
-  OR p_permission NOT IN ('read','write','admin') OR (p_expires_at IS NOT NULL AND p_expires_at<=clock_timestamp()) THEN
+  OR p_permission IS NULL OR p_permission NOT IN ('read','write','admin') OR (p_expires_at IS NOT NULL AND p_expires_at<=clock_timestamp()) THEN
   RAISE EXCEPTION 'invalid document grant' USING ERRCODE='22023';
  END IF;
  SELECT g.id,g.expires_at INTO grant_id,old_expiry FROM knowledge.document_grants g
@@ -356,13 +356,14 @@ BEGIN
  tenant:=gneuro_private.api_current_tenant_id(); actor:=gneuro_private.api_current_principal_id();
  IF tenant IS NULL OR actor IS NULL THEN RAISE EXCEPTION 'missing principal context' USING ERRCODE='28000'; END IF;
  IF NOT (gneuro_private.api_has_tenant_role('owner') OR gneuro_private.api_has_tenant_role('admin')
+  OR (col.project_id IS NOT NULL AND gneuro_private.api_can_access_project(col.project_id,'admin'))
   OR gneuro_private.api_has_scope('knowledge:write')) THEN RAISE EXCEPTION 'missing knowledge:write scope' USING ERRCODE='42501'; END IF;
  SELECT c.* INTO col FROM knowledge.collections c WHERE c.tenant_id=tenant AND c.id=p_collection_id AND c.status='active' FOR UPDATE;
  IF NOT FOUND OR NOT knowledge.can_write_collection(p_collection_id) THEN RAISE EXCEPTION 'collection is not writable' USING ERRCODE='42501'; END IF;
- IF p_source_type NOT IN ('url','file','manual','api') OR p_source_uri IS NULL OR length(p_source_uri) NOT BETWEEN 1 AND 2048
+ IF p_source_type IS NULL OR p_source_type NOT IN ('url','file','manual','api') OR p_source_uri IS NULL OR length(p_source_uri) NOT BETWEEN 1 AND 2048
   OR lower(p_source_uri) ~ '[?&](access_token|token|key|api_key|password|secret|authorization)='
   OR p_source_uri ~ '://[^/@:]+:[^/@]+@'
-  OR p_title IS NULL OR length(p_title) NOT BETWEEN 1 AND 512 OR p_language NOT IN ('ru','en','simple')
+  OR p_title IS NULL OR length(p_title) NOT BETWEEN 1 AND 512 OR p_language IS NULL OR p_language NOT IN ('ru','en','simple')
   OR (p_sensitivity IS NOT NULL AND p_sensitivity NOT IN ('internal','confidential','restricted'))
   OR p_idempotency_key IS NULL OR p_idempotency_key !~ '^[A-Za-z0-9._:-]{1,128}$'
   OR p_chunks IS NULL OR jsonb_typeof(p_chunks)<>'array' OR jsonb_array_length(p_chunks) NOT BETWEEN 1 AND 1000
@@ -450,7 +451,8 @@ BEGIN
  tenant:=gneuro_private.api_current_tenant_id(); actor:=gneuro_private.api_current_principal_id();
  IF tenant IS NULL OR actor IS NULL THEN RAISE EXCEPTION 'missing principal context' USING ERRCODE='28000'; END IF;
  IF NOT (gneuro_private.api_has_scope('knowledge:read') OR gneuro_private.api_has_tenant_role('viewer')
-  OR gneuro_private.api_has_tenant_role('admin') OR gneuro_private.api_has_tenant_role('owner')) THEN
+  OR gneuro_private.api_has_tenant_role('admin') OR gneuro_private.api_has_tenant_role('owner')
+  OR (p_project_id IS NOT NULL AND gneuro_private.api_can_access_project(p_project_id,'viewer'))) THEN
   RAISE EXCEPTION 'missing knowledge:read permission' USING ERRCODE='42501';
  END IF;
  IF p_query IS NULL OR length(trim(p_query)) NOT BETWEEN 1 AND 512 OR p_limit NOT BETWEEN 1 AND 50 THEN
