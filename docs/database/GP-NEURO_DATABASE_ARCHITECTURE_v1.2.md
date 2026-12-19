@@ -1,11 +1,23 @@
 # GP-neuro Database Architecture v1.2
 
-**Status:** Draft architecture and migration contract. The first additive identity foundation phase has been applied to Test only; remaining target schemas are not yet applied. Production remains read-only.
+**Status:** Draft architecture and migration contract. Additive core/identity/agents/tasks foundations have been applied to Test only. Memory/models/ops/audit are not yet applied. Production remains read-only.
 **Reviewed:** 2026-12-19.
 **Test project:** qwommrrrgtxfkduzhwde.
 **Production project:** ngqrbtmlqjoffnvgstcq (read-only).
 
-## 1. Product and trust boundaries
+## 1. Test implementation status
+
+- Applied Test migration versions: `20261219125944` identity foundation; `20261219130103` credential scopes; `20261219130313` identity FK indexes/default-deny; `20261219130911` agents/tasks; `20261219131124` task scope enforcement.
+- Test now has private schemas `core`, `identity`, `agents`, and `tasks`: 19 tables total, all with RLS enabled and FORCE RLS; 30 explicit policies.
+- Test data: 1 tenant, 3 human principals, 3 Auth account mappings, 3 role bindings and 3 legacy source mappings. No projects, agents, tasks, conversations or machine credentials were seeded. All synthetic acceptance fixtures were rolled back.
+- Legacy public tables remain intact (16 tables); the existing `user_roles` source rows remain unchanged and are checksum-mapped to new role bindings. No legacy public caller was cut over.
+- Runtime roles `gpneuro_api` and `gpneuro_api_login` exist in Test. Both remain NOLOGIN; no password was provisioned and no application connection can use them yet.
+- RLS tests passed under `gpneuro_api_login`: owner/viewer visibility, assigned-agent task isolation, cross-tenant denial, approved Persona pin access, task lease fencing, task event sequence/actor derivation, conversation membership/sender derivation, scope denial, and append-only mutation denial.
+- Task lease operations are narrow SECURITY DEFINER functions: `claim_task`, `renew_task_lease`, `complete_task`. Fencing token is checked on renew/complete. Agent writes require explicit credential scopes in transaction-local `app.scopes`; event rows cannot be inserted directly by runtime.
+- Append-only task events and conversation messages have UPDATE/DELETE blockers; runtime has no UPDATE/DELETE/TRUNCATE privileges. Credential and legacy source-map tables have explicit default-deny policies.
+- Go Control API skeleton is in Draft PR #9. Database migrations/tests are in Draft PR #10. Neither PR is merged or deployed.
+
+## 2. Product and trust boundaries
 
 - One company tenant initially; projects are subordinate to that tenant. Do not implement SaaS billing/multi-customer complexity until a second real tenant exists.
 - Human users authenticate with Supabase Auth email/password. Product authorization is mapped to a separate principal and scoped role bindings.
@@ -15,7 +27,7 @@
 - Local and Cloud may share approved tasks and memory only through explicit grants. They never share credentials or private state by default.
 - Supabase Data API is a legacy compatibility facade during transition. New schemas are private/unexposed.
 
-## 2. Target schemas
+## 3. Target schemas
 
 | Schema | Purpose |
 |---|---|
@@ -31,7 +43,7 @@
 
 Business CRM, knowledge document corpus, embeddings and pgvector are deferred. Do not install vector until Russian/English retrieval benchmark and ACL filtering are defined.
 
-## 3. Global relational rules
+## 4. Global relational rules
 
 - UUID PKs; timestamptz UTC; explicit CHECK/UNIQUE/FK constraints.
 - Tenant-owned tables include tenant_id. Project-owned tables include project_id and composite FK (tenant_id, project_id) -> core.projects(tenant_id,id).
@@ -43,7 +55,7 @@ Business CRM, knowledge document corpus, embeddings and pgvector are deferred. D
 - Idempotency keys are mandatory for command execution and scoped by tenant/resource.
 - No caller-supplied actor_id, principal_id, tenant_id, sender_label or role is trusted.
 
-## 4. Core entities and required fields
+## 5. Core entities and required fields
 
 ### core
 - tenants(id, tenant_key, display_name, status, is_system, created_at, updated_at); tenant_key unique.
