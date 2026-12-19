@@ -40,11 +40,6 @@ BEGIN
   IF NOT gneuro_private.api_has_tenant_role('owner') THEN RAISE EXCEPTION 'owner role unexpectedly missing'; END IF;
   IF v_viewer IS NULL THEN RAISE EXCEPTION 'viewer role was not granted'; END IF;
   PERFORM identity.revoke_role(v_viewer);
-  BEGIN
-    PERFORM identity.grant_role(current_setting('test.node_principal_id')::uuid,'admin',NULL,NULL);
-    RAISE EXCEPTION 'machine principal unexpectedly received human role';
-  EXCEPTION WHEN no_data_found THEN NULL;
-  END;
 
   v_owner_two := identity.grant_role(current_setting('test.owner_two_id')::uuid,'owner',NULL,NULL);
   SELECT id INTO v_owner_one_binding FROM identity.role_bindings
@@ -72,12 +67,17 @@ DECLARE
   v_agent uuid; v_node uuid; v_service uuid;
   v_persona uuid; v_draft uuid; v_approved uuid;
   v_agent_instance uuid; v_service_instance uuid; v_node_id uuid;
-  v_credential uuid; v_token text; v_prefix text; v_expiry timestamptz;
+  v_credential uuid; v_token text; v_agent_token text; v_prefix text; v_expiry timestamptz;
   v_res record; v_capability uuid; v_deny uuid; v_second uuid;
 BEGIN
   v_agent := identity.create_machine_principal('agent:identity-test-local','agent','Identity Test Local');
   v_node := identity.create_machine_principal('node:identity-test','node','Identity Test Node');
   v_service := identity.create_machine_principal('service:identity-test','service','Identity Test Service');
+  BEGIN
+    PERFORM identity.grant_role(v_agent,'admin',NULL,NULL);
+    RAISE EXCEPTION 'machine principal unexpectedly received human role';
+  EXCEPTION WHEN no_data_found THEN NULL;
+  END;
   PERFORM set_config('test.agent_id',v_agent::text,true);
   PERFORM set_config('test.node_id',v_node::text,true);
   PERFORM set_config('test.service_id',v_service::text,true);
@@ -111,6 +111,7 @@ BEGIN
     ARRAY['models:call','tasks:read','tasks:write','memory:read','memory:write','audit:write','ops:command:submit'],
     3600
   );
+  v_agent_token := v_token;
   IF length(v_token)<>68 OR left(v_token,4)<>'gpn_' OR v_prefix<>left(v_token,12) THEN
     RAISE EXCEPTION 'issued machine token format/prefix invalid';
   END IF;
@@ -201,13 +202,17 @@ BEGIN
   PERFORM identity.revoke_capability(v_capability);
 
   PERFORM agents.set_agent_instance_status(v_agent_instance,'revoked');
-  IF EXISTS (SELECT 1 FROM identity.resolve_agent_credential(
-    (SELECT token FROM identity.resolve_agent_credential('gpn_'||repeat('0',64)) LIMIT 1)
-  )) THEN
+  IF EXISTS (SELECT 1 FROM identity.resolve_agent_credential(v_agent_token)) THEN
     RAISE EXCEPTION 'revoked agent credential unexpectedly resolved';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM identity.credentials WHERE id=v_credential OR principal_id=v_agent) THEN
-    RAISE EXCEPTION 'credential records unexpectedly missing';
+  IF NOT EXISTS (SELECT 1 FROM identity.credentials WHERE principal_id=v_agent
+      AND octet_length(token_hash)=32 AND revoked_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'agent credential hash/revocation record missing';
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_schema='identity' AND table_name='credentials'
+        AND column_name IN ('token','raw_token')) THEN
+    RAISE EXCEPTION 'raw credential token column must never be stored';
   END IF;
 END
 $machine_and_persona$;
