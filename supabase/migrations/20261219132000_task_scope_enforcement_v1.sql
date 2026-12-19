@@ -108,21 +108,21 @@ BEGIN
       RETURN;
     END IF;
     v_expires := clock_timestamp() + make_interval(secs => p_lease_seconds);
-    UPDATE tasks.task_leases
+    UPDATE tasks.task_leases AS l
        SET lease_owner_principal_id=v_principal,
            fencing_token=v_lease.fencing_token+1,
            lease_expires_at=v_expires,
            acquired_at=clock_timestamp()
-     WHERE task_id=p_task_id
-     RETURNING fencing_token,lease_expires_at INTO v_token,v_expires;
+     WHERE l.task_id=p_task_id
+     RETURNING l.fencing_token,l.lease_expires_at INTO v_token,v_expires;
   ELSE
     v_expires := clock_timestamp() + make_interval(secs => p_lease_seconds);
-    INSERT INTO tasks.task_leases (
+    INSERT INTO tasks.task_leases AS l (
       tenant_id,project_id,task_id,lease_owner_principal_id,
       fencing_token,lease_expires_at,acquired_at
     )
     VALUES (v_task.tenant_id,v_task.project_id,v_task.id,v_principal,1,v_expires,clock_timestamp())
-    RETURNING fencing_token,lease_expires_at INTO v_token,v_expires;
+    RETURNING l.fencing_token,l.lease_expires_at INTO v_token,v_expires;
   END IF;
 
   UPDATE tasks.tasks SET status='running',updated_at=clock_timestamp()
