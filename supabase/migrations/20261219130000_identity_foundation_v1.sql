@@ -14,8 +14,9 @@ END
 $roles$;
 
 DO $role_check$
-DECLARE api_role record;
-DECLARE login_role record;
+DECLARE
+  api_role record;
+  login_role record;
 BEGIN
   SELECT rolcanlogin,rolsuper,rolcreatedb,rolcreaterole,rolinherit,rolreplication,rolbypassrls
     INTO api_role FROM pg_roles WHERE rolname='gpneuro_api';
