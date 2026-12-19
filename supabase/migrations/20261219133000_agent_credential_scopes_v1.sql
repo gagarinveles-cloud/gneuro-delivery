@@ -1,7 +1,9 @@
 -- GP-neuro agent credential scope resolver v1
 -- Tightens the initial identity resolver contract. No credential rows are created.
 
-CREATE OR REPLACE FUNCTION gneuro_private.resolve_agent_credential(p_token_hash bytea)
+DROP FUNCTION gneuro_private.resolve_agent_credential(bytea);
+
+CREATE FUNCTION gneuro_private.resolve_agent_credential(p_token_hash bytea)
 RETURNS TABLE(
   principal_id uuid,
   tenant_id uuid,
