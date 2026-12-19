@@ -190,10 +190,15 @@ BEGIN
  SELECT * INTO c FROM knowledge.collections x WHERE x.tenant_id=gneuro_private.api_current_tenant_id()
   AND x.id=p_collection_id AND x.status='active';
  IF NOT FOUND THEN RETURN false; END IF;
- RETURN c.created_by_principal_id=actor OR gneuro_private.api_has_tenant_role('admin')
-  OR gneuro_private.api_has_tenant_role('owner')
-  OR (c.project_id IS NOT NULL AND gneuro_private.api_can_access_project(c.project_id,'admin'))
-  OR identity.has_capability('knowledge:write',c.project_id);
+ IF c.created_by_principal_id=actor OR gneuro_private.api_has_tenant_role('admin')
+  OR gneuro_private.api_has_tenant_role('owner') THEN RETURN true; END IF;
+ IF c.visibility='private' THEN RETURN false; END IF;
+ IF c.visibility='tenant' THEN RETURN identity.has_capability('knowledge:write',NULL); END IF;
+ IF c.visibility='project' THEN
+  RETURN gneuro_private.api_can_access_project(c.project_id,'admin')
+   OR identity.has_capability('knowledge:write',c.project_id);
+ END IF;
+ RETURN false;
 END;
 $fn$;
 
