@@ -452,13 +452,16 @@ RETURNS TABLE(retrieval_run_id uuid,document_id uuid,document_version_id uuid,ch
  title text,source_uri text,content text,score real,citation jsonb)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=''
 AS $fn$
-DECLARE tenant uuid; actor uuid; run_id uuid; n integer; qhash text; hits jsonb;
+DECLARE tenant uuid; actor uuid; run_id uuid; n integer; qhash text; hits jsonb; scoped_project uuid;
 BEGIN
  tenant:=gneuro_private.api_current_tenant_id(); actor:=gneuro_private.api_current_principal_id();
  IF tenant IS NULL OR actor IS NULL THEN RAISE EXCEPTION 'missing principal context' USING ERRCODE='28000'; END IF;
  IF NOT (gneuro_private.api_has_scope('knowledge:read') OR gneuro_private.api_has_tenant_role('viewer')
   OR gneuro_private.api_has_tenant_role('admin') OR gneuro_private.api_has_tenant_role('owner')
-  OR (p_project_id IS NOT NULL AND gneuro_private.api_can_access_project(p_project_id,'viewer'))) THEN
+  OR (p_project_id IS NOT NULL AND gneuro_private.api_can_access_project(p_project_id,'viewer'))
+  OR (p_collection_id IS NOT NULL AND EXISTS(SELECT 1 FROM knowledge.collections c
+    WHERE c.tenant_id=tenant AND c.id=p_collection_id AND c.project_id IS NOT NULL
+      AND gneuro_private.api_can_access_project(c.project_id,'viewer')))) THEN
   RAISE EXCEPTION 'missing knowledge:read permission' USING ERRCODE='42501';
  END IF;
  IF p_query IS NULL OR length(trim(p_query)) NOT BETWEEN 1 AND 512 OR p_limit NOT BETWEEN 1 AND 50 THEN
@@ -466,8 +469,15 @@ BEGIN
  END IF;
  IF p_collection_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM knowledge.collections c WHERE c.tenant_id=tenant AND c.id=p_collection_id)
   THEN RAISE EXCEPTION 'collection not found' USING ERRCODE='P0002'; END IF;
+ IF p_collection_id IS NOT NULL AND p_project_id IS NOT NULL AND NOT EXISTS(
+  SELECT 1 FROM knowledge.collections c WHERE c.tenant_id=tenant AND c.id=p_collection_id AND c.project_id=p_project_id
+ ) THEN RAISE EXCEPTION 'collection/project scope mismatch' USING ERRCODE='22023'; END IF;
  IF p_project_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM core.projects p WHERE p.tenant_id=tenant AND p.id=p_project_id)
   THEN RAISE EXCEPTION 'project not found' USING ERRCODE='P0002'; END IF;
+ scoped_project:=p_project_id;
+ IF scoped_project IS NULL AND p_collection_id IS NOT NULL THEN
+  SELECT c.project_id INTO scoped_project FROM knowledge.collections c WHERE c.tenant_id=tenant AND c.id=p_collection_id;
+ END IF;
  qhash:=encode(extensions.digest(convert_to(trim(p_query),'UTF8'),'sha256'),'hex');
  WITH matches AS (
   SELECT c.id chunk_id,c.document_id,c.document_version_id,c.chunk_index,
@@ -495,12 +505,12 @@ BEGIN
  INTO hits FROM ranked r;
  n:=jsonb_array_length(hits);
  INSERT INTO knowledge.retrieval_runs(tenant_id,project_id,principal_id,collection_id,query_hash,query_length,method,top_k,result_count)
- VALUES(tenant,p_project_id,actor,p_collection_id,qhash,length(trim(p_query)),'fts',p_limit,n)
+ VALUES(tenant,scoped_project,actor,p_collection_id,qhash,length(trim(p_query)),'fts',p_limit,n)
  RETURNING id INTO run_id;
  INSERT INTO knowledge.retrieval_hits(tenant_id,retrieval_run_id,document_id,document_version_id,chunk_id,rank,score)
  SELECT tenant,run_id,x.document_id,x.document_version_id,x.chunk_id,x.hit_rank,x.score
  FROM jsonb_to_recordset(hits) AS x(document_id uuid,document_version_id uuid,chunk_id uuid,hit_rank integer,score real);
- PERFORM gneuro_private.append_audit_source_event(tenant,p_project_id,NULL,actor,'knowledge.search','knowledge_retrieval_run',run_id,'succeeded',NULL,NULL,
+ PERFORM gneuro_private.append_audit_source_event(tenant,scoped_project,NULL,actor,'knowledge.search','knowledge_retrieval_run',run_id,'succeeded',NULL,NULL,
   'knowledge','retrieval_runs',run_id,jsonb_build_object('query_hash',qhash,'result_count',n,'method','fts'),clock_timestamp());
  RETURN QUERY SELECT run_id,d.id,dv.id,c.id,c.chunk_index,d.title,s.source_uri,c.content,rh.score,
   jsonb_build_object('document_id',d.id,'document_version_id',dv.id,'source_id',s.id,'source_version_id',dv.source_version_id,
