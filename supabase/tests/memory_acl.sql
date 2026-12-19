@@ -19,9 +19,9 @@ SELECT id,'human:memory-reviewer','human','Memory reviewer','active'
 FROM core.tenants WHERE tenant_key='gp-neuro';
 
 INSERT INTO identity.role_bindings (
-  tenant_id,principal_id,role_key,scope_type,project_id,granted_by_principal_id
+  tenant_id,principal_id,role_key,project_id,granted_by_principal_id,grant_source
 )
-SELECT p.tenant_id,p.id,'admin','tenant',NULL,owner.principal_id
+SELECT p.tenant_id,p.id,'admin',NULL,owner.principal_id,'memory_acl_test'
 FROM identity.principals p
 JOIN identity.role_bindings owner ON owner.role_key='owner' AND owner.revoked_at IS NULL
 WHERE p.principal_key='human:memory-reviewer';
