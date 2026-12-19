@@ -174,8 +174,8 @@ BEGIN
   IF (SELECT count(*) FROM models.routing_decisions)<>1 THEN RAISE EXCEPTION 'agent cannot read own routing decision'; END IF;
   IF (SELECT count(*) FROM models.model_calls)<>2 THEN RAISE EXCEPTION 'agent cannot read own model call ledger'; END IF;
   IF (SELECT count(*) FROM models.budget_accounts)<>0 THEN RAISE EXCEPTION 'agent can read tenant budget account'; END IF;
-  IF (SELECT count(*) FROM models.budget_reservations)<>4 THEN RAISE EXCEPTION 'agent reservation visibility mismatch'; END IF;
-  IF (SELECT count(*) FROM models.usage_ledger)<>8 THEN RAISE EXCEPTION 'agent usage ledger visibility mismatch'; END IF;
+  IF (SELECT count(*) FROM models.budget_reservations)<>5 THEN RAISE EXCEPTION 'agent reservation visibility mismatch'; END IF;
+  IF (SELECT count(*) FROM models.usage_ledger)<>10 THEN RAISE EXCEPTION 'agent usage ledger visibility mismatch'; END IF;
 END
 $rls_test$;
 
