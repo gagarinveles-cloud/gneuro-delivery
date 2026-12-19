@@ -356,7 +356,8 @@ BEGIN
  tenant:=gneuro_private.api_current_tenant_id(); actor:=gneuro_private.api_current_principal_id();
  IF tenant IS NULL OR actor IS NULL THEN RAISE EXCEPTION 'missing principal context' USING ERRCODE='28000'; END IF;
  IF NOT (gneuro_private.api_has_tenant_role('owner') OR gneuro_private.api_has_tenant_role('admin')
-  OR (col.project_id IS NOT NULL AND gneuro_private.api_can_access_project(col.project_id,'admin'))
+  OR EXISTS(SELECT 1 FROM knowledge.collections c WHERE c.tenant_id=tenant AND c.id=p_collection_id
+    AND c.project_id IS NOT NULL AND gneuro_private.api_can_access_project(c.project_id,'admin'))
   OR gneuro_private.api_has_scope('knowledge:write')) THEN RAISE EXCEPTION 'missing knowledge:write scope' USING ERRCODE='42501'; END IF;
  SELECT c.* INTO col FROM knowledge.collections c WHERE c.tenant_id=tenant AND c.id=p_collection_id AND c.status='active' FOR UPDATE;
  IF NOT FOUND OR NOT knowledge.can_write_collection(p_collection_id) THEN RAISE EXCEPTION 'collection is not writable' USING ERRCODE='42501'; END IF;
